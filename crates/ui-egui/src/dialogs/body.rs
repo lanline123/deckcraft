@@ -1302,15 +1302,24 @@ fn dlg_about(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
 }
 
 fn dlg_autocorrect(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
+    // Labels first: `t` borrows `app` immutably, `pr` mutably.
+    let l_two_initials = app.t("Correct TWo INitial CApitals");
+    let l_sentence_caps = app.t("Capitalize first letter of sentences");
+    let l_days = app.t("Capitalize names of days");
+    let l_caps_lock = app.t("Correct accidental use of cAPS LOCK key");
+    let l_fractions = app.t("Replace fractions (1/2) with fraction characters (½)");
+    let l_ordinals = app.t("Ordinals (1st) with superscript");
+    let l_lists = app.t("Automatic bulleted and numbered lists");
+    let l_replace = app.t("Replace text as you type");
     let pr = &mut app.session.prefs;
-    ui.checkbox(&mut pr.ac_two_initials, app.t("Correct TWo INitial CApitals"));
-    ui.checkbox(&mut pr.ac_sentence_caps, app.t("Capitalize first letter of sentences"));
-    ui.checkbox(&mut pr.ac_days, app.t("Capitalize names of days"));
-    ui.checkbox(&mut pr.ac_caps_lock, app.t("Correct accidental use of cAPS LOCK key"));
-    ui.checkbox(&mut pr.ac_fractions, app.t("Replace fractions (1/2) with fraction characters (½)"));
-    ui.checkbox(&mut pr.ac_ordinals, app.t("Ordinals (1st) with superscript"));
-    ui.checkbox(&mut pr.ac_lists, app.t("Automatic bulleted and numbered lists"));
-    ui.checkbox(&mut pr.autocorrect, app.t("Replace text as you type"));
+    ui.checkbox(&mut pr.ac_two_initials, l_two_initials);
+    ui.checkbox(&mut pr.ac_sentence_caps, l_sentence_caps);
+    ui.checkbox(&mut pr.ac_days, l_days);
+    ui.checkbox(&mut pr.ac_caps_lock, l_caps_lock);
+    ui.checkbox(&mut pr.ac_fractions, l_fractions);
+    ui.checkbox(&mut pr.ac_ordinals, l_ordinals);
+    ui.checkbox(&mut pr.ac_lists, l_lists);
+    ui.checkbox(&mut pr.autocorrect, l_replace);
     ui.add_space(4.0);
     let mut from = d.get("from", "");
     let mut to = d.get("to", "");
@@ -1386,16 +1395,22 @@ fn dlg_preferences(app: &mut SlideApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     // PowerPoint takes the unit from the system's measurement setting; DeckCraft asks here.
     ui.horizontal(|ui| {
         ui.label(app.t("Measurement units:"));
+        let l_inches = app.t("Inches");
+        let l_centimeters = app.t("Centimeters");
         let units = &mut app.session.prefs.units;
-        ui.radio_value(units, deckcraft_geom::Unit::Inches, app.t("Inches"));
-        ui.radio_value(units, deckcraft_geom::Unit::Centimeters, app.t("Centimeters"));
+        ui.radio_value(units, deckcraft_geom::Unit::Inches, l_inches);
+        ui.radio_value(units, deckcraft_geom::Unit::Centimeters, l_centimeters);
     });
     ui.label(egui::RichText::new(app.t("Editing")).font(theme::bold(13.0)));
-    ui.checkbox(&mut app.session.prefs.smart_guides, app.t("Show smart guides"));
-    ui.checkbox(&mut app.session.prefs.snap_to_grid, app.t("Snap objects to grid"));
-    ui.checkbox(&mut app.session.prefs.smart_quotes, app.t("Replace straight quotes with smart quotes"));
+    let l_guides = app.t("Show smart guides");
+    ui.checkbox(&mut app.session.prefs.smart_guides, l_guides);
+    let l_snap = app.t("Snap objects to grid");
+    ui.checkbox(&mut app.session.prefs.snap_to_grid, l_snap);
+    let l_quotes = app.t("Replace straight quotes with smart quotes");
+    ui.checkbox(&mut app.session.prefs.smart_quotes, l_quotes);
     ui.horizontal(|ui| {
-        ui.checkbox(&mut app.session.prefs.autocorrect, app.t("AutoCorrect as you type"));
+        let l_ac_type = app.t("AutoCorrect as you type");
+        ui.checkbox(&mut app.session.prefs.autocorrect, l_ac_type);
         if ui.button(app.t("AutoCorrect Options…")).clicked() {
             *d = Dialog::new("autocorrect");
         }

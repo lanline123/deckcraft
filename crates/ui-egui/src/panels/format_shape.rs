@@ -175,6 +175,10 @@ fn size_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape, x: dec
     let origin_id = ui.scope_id().with("fmt-origin-center");
     let mut center: bool = single && ui.data_mut(|d| d.get_temp(origin_id).unwrap_or(false));
     let len = app.session.prefs.units;
+    // Hoisted: the `fields` closure captures `app` uniquely
+    // (its `run(app, …)`), so no `app.t` may sit between the
+    // closure's definition and its uses.
+    let size_label = app.t("Size");
     let mut fields = |ui: &mut Ui, label: &str, id: &str, v: f64, key: &str, cmd: &str, angle: bool| {
         let (unit, suffix) = if angle { (1.0, "°") } else { (len.points_per_unit(), len.suffix()) };
         ui.horizontal(|ui| {
@@ -188,7 +192,7 @@ fn size_tab(app: &mut SlideApp, ui: &mut Ui, sh: &deckcraft_model::Shape, x: dec
             }
         });
     };
-    ui.label(egui::RichText::new(app.t("Size")).font(theme::bold(13.0)));
+    ui.label(egui::RichText::new(size_label).font(theme::bold(13.0)));
     fields(ui, "Height", "fh", x.h, "h", "shape.resize", false);
     fields(ui, "Width", "fw", x.w, "w", "shape.resize", false);
     fields(ui, "Rotation", "fr", x.rot, "deg", "shape.rotate", true);
