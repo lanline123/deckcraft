@@ -73,4 +73,10 @@ pub struct Services {
     pub audio_out: Option<Box<dyn deckcraft_media::AudioOut>>,
     /// How many displays are connected, when the host can tell: Presenter View needs a second.
     pub displays: Option<Box<dyn FnMut() -> Option<usize>>>,
+    /// Where the host wants the Presenter View window placed: its outer top-left in egui
+    /// screen points, asked once when a show starts. Hosts that arrange the displays
+    /// themselves (presenter console on one screen, the audience picture on another)
+    /// answer with the target point; `None` — and hosts that never install the service —
+    /// keep the platform's default placement for the window.
+    pub presenter_pos: Option<Box<dyn FnMut() -> Option<egui::Pos2>>>,
 }

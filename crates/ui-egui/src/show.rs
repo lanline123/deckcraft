@@ -42,6 +42,10 @@ pub struct Show {
     pub state: ShowState,
     pub reading: bool,
     pub presenter: bool,
+    /// Host-chosen placement for the Presenter View window (outer top-left, egui screen
+    /// points), snapshotted from the host's services when the show started; `None`
+    /// keeps the platform's default placement.
+    pub(crate) presenter_pos: Option<Pos2>,
     /// Preview from the Transitions/Animations tab: exits after the current slide.
     pub preview_only: bool,
     /// Play every step automatically (animation preview).
@@ -223,6 +227,7 @@ impl Show {
             state: ShowState::start_at(doc, from),
             reading,
             presenter,
+            presenter_pos: None,
             preview_only: false,
             autoplay: false,
             rehearse: false,

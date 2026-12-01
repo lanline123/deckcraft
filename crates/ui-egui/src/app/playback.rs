@@ -44,6 +44,11 @@ impl SlideApp {
             let mut show = show::Show::new(&d.doc, from, reading, presenter);
             show.instance = self.show_instance;
             show.keep_cursor = self.ui.show_keep_cursor;
+            if presenter {
+                // The host's one chance to place the Presenter View window (see
+                // `Services::presenter_pos`): asked here, once, not per frame.
+                show.presenter_pos = self.services.presenter_pos.as_mut().and_then(|f| f());
+            }
             self.show = Some(show);
         }
     }
