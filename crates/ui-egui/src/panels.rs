@@ -41,16 +41,16 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
         .show(ui, |ui| {
             app.ui.pane_width = ui.available_width() + 20.0;
             let title = match pane.as_str() {
-                "format" => "Format Shape",
-                "background" => "Format Background",
-                "animation" => "Animation Pane",
-                "selection" => "Selection",
-                "comments" => "Comments",
-                "designer" => "Design Ideas",
-                "smartart" => "Text Pane",
-                "thesaurus" => "Thesaurus",
-                "revisions" => "Revisions",
-                _ => "Pane",
+                "format" => app.t("Format Shape"),
+                "background" => app.t("Format Background"),
+                "animation" => app.t("Animation Pane"),
+                "selection" => app.t("Selection"),
+                "comments" => app.t("Comments"),
+                "designer" => app.t("Design Ideas"),
+                "smartart" => app.t("Text Pane"),
+                "thesaurus" => app.t("Thesaurus"),
+                "revisions" => app.t("Revisions"),
+                _ => app.t("Pane"),
             };
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(title).font(theme::bold(16.0)));
@@ -98,9 +98,9 @@ fn color_button(
 ) {
     let sc = scheme(app);
     ui.horizontal(|ui| {
-        ui.label(label);
+        ui.label(app.t(label));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let r = widgets::drop_button(ui, "Color", vec2(70.0, 22.0), true);
+            let r = widgets::drop_button(ui, app.t("Color"), vec2(70.0, 22.0), true);
             widgets::color_popup(&r).show(|ui| {
                 if let Some(c) = widgets::color_grid(ui, &sc, none_label) {
                     let (id, p) = on_pick(c);

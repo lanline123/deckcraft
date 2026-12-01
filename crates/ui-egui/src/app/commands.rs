@@ -56,7 +56,7 @@ impl SlideApp {
                     | "file.export"
             )
         {
-            let e = format!("{id} is not available in the embedded editor");
+            let e = self.tf("{} is not available in the embedded editor", &[id]);
             self.set_status(e.clone());
             self.drain_requests();
             return Err(e);
@@ -256,7 +256,7 @@ impl SlideApp {
                     None => backstage::Page::Home,
                 };
                 if page.needs_doc() && self.session.active().is_none() {
-                    return Err(format!("File › {} needs an open presentation", page.label()));
+                    return Err(self.tf("File › {} needs an open presentation", &[page.label()]));
                 }
                 self.open_backstage(page);
                 return Ok(json!({"page": page.id()}));
@@ -264,7 +264,7 @@ impl SlideApp {
             "app.closePresentation" => self.close_presentation(),
             "app.print" => {
                 if self.session.active().is_none() {
-                    return Err("nothing to print: no presentation is open".into());
+                    return Err(self.t("nothing to print: no presentation is open").into());
                 }
                 return Ok(json!({"printed": self.print_pdf(p.clone())}));
             }
@@ -273,7 +273,7 @@ impl SlideApp {
                 #[cfg(not(target_arch = "wasm32"))]
                 updates_ui::request_check(self);
                 #[cfg(target_arch = "wasm32")]
-                return Err("updates are handled by the browser: reload the page".into());
+                return Err(self.t("updates are handled by the browser: reload the page").into());
             }
             "app.palette" => self.palette = Some((String::new(), 0)),
             "app.preferences" => self.dialog = Some(dialogs::Dialog::new("preferences")),
@@ -281,7 +281,7 @@ impl SlideApp {
             "app.insertPictureDialog" => self.pick_and_insert("picture", "insert.picture"),
             "app.smartArtPictureDialog" => {
                 if self.services.pick_open.is_none() {
-                    return Err("picking a Diagram picture needs the desktop app".into());
+                    return Err(self.t("picking a Diagram picture needs the desktop app").into());
                 }
                 self.pick_and_run("picture", "smartArt.picture", p);
             }
@@ -294,13 +294,13 @@ impl SlideApp {
             "app.pasteSpecial" => self.dialog = Some(dialogs::Dialog::new("pasteSpecial")),
             "app.browseThemeDialog" => {
                 if self.session.active().is_none() {
-                    return Err("open a presentation first".into());
+                    return Err(self.t("open a presentation first").into());
                 }
                 if self.services.pick_open.is_some() {
                     self.pick_and_insert("theme", "design.browseTheme");
                 } else {
                     // The browser's asynchronous picker would open the file as a new document.
-                    self.set_status("Browse for Themes needs the desktop app for now".to_string());
+                    self.set_status(self.t("Browse for Themes needs the desktop app for now"));
                 }
             }
             "app.qat" => return qat::command(self, p),
@@ -312,13 +312,13 @@ impl SlideApp {
             "app.find" | "app.replace" => self.palette = Some((String::new(), 0)),
             "app.compareDialog" => {
                 if self.session.active().is_none() {
-                    return Err("open the presentation to compare first".into());
+                    return Err(self.t("open the presentation to compare first").into());
                 }
                 if self.services.pick_open.is_some() {
                     self.pick_and_insert("open", "review.compare");
                 } else {
                     // The browser's asynchronous picker would open the file as a new document.
-                    self.set_status("Compare needs the desktop app for now".to_string());
+                    self.set_status(self.t("Compare needs the desktop app for now"));
                 }
             }
             "app.dialog" => {

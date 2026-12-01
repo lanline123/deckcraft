@@ -53,6 +53,57 @@ impl SlideApp {
         }
     }
 
+    /// Whether the live show's Presenter View is on, read from the show itself:
+    /// the presenter window's own close button writes the same field, so this
+    /// is the state the two windows actually show, not the configuration the
+    /// show was started with. `None` when no show is running.
+    pub fn show_presenter(&self) -> Option<bool> {
+        self.show.as_ref().map(|s| s.presenter)
+    }
+
+    /// The live show's current slide, for a host tracking where a show got to.
+    /// `None` when no show is running.
+    pub fn show_slide(&self) -> Option<usize> {
+        self.show.as_ref().map(|s| s.state.slide)
+    }
+
+    /// Turn the live show's Presenter View on or off, in place. This is the
+    /// same write the presenter window's own close button performs
+    /// (show/presenter.rs): the one `Show` keeps its slide, timer and pen
+    /// strokes, and the window follows from the per-frame gate in
+    /// `draw_extras` — nothing about the show restarts. Turning on holds
+    /// `start_show`'s own conditions (never for a reading show, never when
+    /// the host's display count leaves no second display) and takes the
+    /// host's one `presenter_pos` ask when the start captured no position.
+    /// Returns the show's presenter state after the call; `false` when no
+    /// show is running.
+    pub fn set_show_presenter(&mut self, on: bool) -> bool {
+        let live = self.show.as_ref().map_or(false, |s| s.presenter);
+        if self.show.is_none() || on == live {
+            return live;
+        }
+        if !on {
+            let show = self.show.as_mut().expect("show checked above");
+            show.presenter = false;
+            show.presenter_grid = false;
+            return false;
+        }
+        let reading = self.show.as_ref().is_some_and(|s| s.reading);
+        if reading || !self.second_display() {
+            return false;
+        }
+        let pos = match self.show.as_ref() {
+            Some(s) if s.presenter_pos.is_none() => self.services.presenter_pos.as_mut().and_then(|f| f()),
+            _ => None,
+        };
+        let show = self.show.as_mut().expect("show checked above");
+        if show.presenter_pos.is_none() {
+            show.presenter_pos = pos;
+        }
+        show.presenter = true;
+        true
+    }
+
     /// Whether a second display can take Presenter View. Like PowerPoint, one display shows only
     /// the slides: the presenter window would open on the same screen, and whichever of the two
     /// windows ends up behind the other stalls the show (the compositor stops pacing a hidden

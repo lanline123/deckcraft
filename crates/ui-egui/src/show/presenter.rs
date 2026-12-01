@@ -188,7 +188,10 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                     });
                 });
                 ui.horizontal(|ui| {
-                    if button(ui, if paused { "Resume" } else { "Pause" }).clicked() {
+                    if button(ui, if paused { "Resume" } else { "Pause" })
+                        .on_hover_text("Pause stops the timer only; the show keeps playing. To hold auto-advance, open All slides.")
+                        .clicked()
+                    {
                         show.timer.toggle(now);
                     }
                     if button(ui, "Reset").clicked() {
@@ -228,7 +231,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                 }
                 let left = Rect::from_min_max(avail.min, pos2(avail.min.x + avail.width() * 0.62, avail.max.y));
                 let right = Rect::from_min_max(pos2(left.max.x + 16.0, avail.min.y), avail.max);
-                let cr = fit(Rect::from_min_max(left.min, pos2(left.max.x, left.min.y + left.height() * 0.8)), doc);
+                let cr = fit(Rect::from_min_max(left.min, pos2(left.max.x, left.min.y + left.height())), doc);
                 let cr = Rect::from_min_size(left.min, cr.size());
                 if let Some(t) = &cur_tex {
                     ui.painter().image(t.id(), cr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -283,6 +286,19 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                 egui::ScrollArea::vertical().show(&mut child, |ui| {
                     presenter_notes(ui, notes, show.notes_px);
                 });
+                // The typed go-to number echoes in this window too, not only
+                // over the audience slide: the digits are typed here, so the
+                // presenter must see them before Enter (same pill as
+                // draw_pen_and_hints in ui.rs, anchored to this window's
+                // content area instead of the full slide).
+                if !show.goto.is_empty() {
+                    let label = format!("Go to slide {}", show.goto);
+                    let w = (28.0 + label.len() as f32 * 10.0).clamp(160.0, avail.width() - 32.0);
+                    let r = Rect::from_min_size(pos2(avail.min.x + 16.0, avail.max.y - 96.0), vec2(w, 36.0));
+                    ui.painter().rect_filled(r, CornerRadius::same(6), Color32::from_black_alpha(190));
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, theme::font(18.0), Color32::WHITE);
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+                }
             });
             if ui.input(|i| i.viewport().close_requested()) {
                 show.presenter = false;

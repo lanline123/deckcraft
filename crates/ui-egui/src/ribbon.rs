@@ -144,22 +144,22 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
         // semantics (open / save as / print / export against real files)
         // belong to the standalone app; the host owns the document.
         if !app.embedded_full {
-            let w = ui.fonts_mut(|f| f.layout_no_wrap("File".to_string(), theme::font(13.0), t.text).size().x) + 18.0;
+            let w = ui.fonts_mut(|f| f.layout_no_wrap(app.t("File").to_string(), theme::font(13.0), t.text).size().x) + 18.0;
             let r = Rect::from_min_size(pos2(x, y), vec2(w, 24.0));
             let resp = ui.interact(r, ui.scope_id().with("tab_file"), Sense::click());
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "File"));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, app.t("File")));
             if resp.hovered() {
                 ui.painter().rect_filled(r.shrink2(vec2(2.0, 2.0)), CornerRadius::same(4), t.hover);
             }
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, "File", theme::font(13.0), t.text);
-            if resp.on_hover_text("File (Alt+F)").clicked() {
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, app.t("File"), theme::font(13.0), t.text);
+            if resp.on_hover_text(app.t("File (Alt+F)")).clicked() {
                 app.open_backstage(crate::backstage::Page::Home);
             }
             x += w + 2.0;
         }
         let all: Vec<(&str, bool)> = TABS.iter().map(|s| (*s, false)).chain(ctx_tabs.iter().map(|s| (*s, true))).collect();
         for (name, contextual) in all {
-            let label = tab_label(name);
+            let label = app.t(tab_label(name));
             let font = theme::font(13.0);
             let w = ui.fonts_mut(|f| f.layout_no_wrap(label.to_string(), font.clone(), t.text).size().x) + 18.0;
             let r = Rect::from_min_size(pos2(x, y), vec2(w, 24.0));
@@ -298,8 +298,8 @@ pub(super) fn spare_room(ctx: &egui::Context, tab: &str) -> Option<f32> {
 
 /// A chevron over a ribbon edge that scrolls it; `true` on the frame it is clicked.
 fn edge_cue(ui: &mut Ui, rect: Rect, glyph: &str, hint: &str, t: &Tokens) -> bool {
-    let resp = ui.interact(rect, ui.scope_id().with(glyph), Sense::click()).on_hover_text(hint);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, hint));
+    let resp = ui.interact(rect, ui.scope_id().with(glyph), Sense::click()).on_hover_text(crate::i18n::t_ctx(ui.ctx(), hint));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::t_ctx(ui.ctx(), hint)));
     let ink = if resp.hovered() { t.text } else { t.text_dim };
     ui.painter().rect_filled(rect, CornerRadius::ZERO, t.card);
     ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, egui::FontId::proportional(18.0), ink);
@@ -310,12 +310,13 @@ fn edge_cue(ui: &mut Ui, rect: Rect, glyph: &str, hint: &str, t: &Tokens) -> boo
 /// attach its menu.
 fn big(app: &mut SlideApp, ui: &mut Ui, icon: Icon, label: &str, id: &str, p: Value) {
     let en = enabled(app, id);
-    let r = big_button(ui, icon, label, en);
+    let label_t = app.t(label);
+    let r = big_button(ui, icon, label_t, en);
     if id == "insert.dateTime" {
-        let name = label.replace('\n', " ");
+        let name = label_t.replace('\n', " ");
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, en, &name));
     }
-    let r = r.on_hover_text(tip(id, label));
+    let r = r.on_hover_text(tip(id, label_t));
     if r.clicked() {
         run(app, id, p.clone());
     }
@@ -324,7 +325,7 @@ fn big(app: &mut SlideApp, ui: &mut Ui, icon: Icon, label: &str, id: &str, p: Va
 
 fn small(app: &mut SlideApp, ui: &mut Ui, icon: Icon, label: &str, id: &str, p: Value) {
     let en = enabled(app, id);
-    let r = small_button(ui, icon, label, en, false).on_hover_text(tip(id, label));
+    let r = small_button(ui, icon, app.t(label), en, false).on_hover_text(tip(id, app.t(label)));
     if r.clicked() {
         run(app, id, p.clone());
     }
@@ -333,7 +334,7 @@ fn small(app: &mut SlideApp, ui: &mut Ui, icon: Icon, label: &str, id: &str, p: 
 
 fn toggle(app: &mut SlideApp, ui: &mut Ui, icon: Icon, label: &str, id: &str, on: bool) {
     let en = enabled(app, id);
-    if icon_toggle(ui, icon, &tip(id, label), en, on).clicked() {
+    if icon_toggle(ui, icon, &tip(id, app.t(label)), en, on).clicked() {
         run(app, id, json!({}));
     }
 }
@@ -368,7 +369,7 @@ pub fn fmt_state(app: &mut SlideApp) -> Value {
 
 pub fn menu_item(app: &mut SlideApp, ui: &mut Ui, icon: Icon, label: &str, id: &str, p: Value) {
     let en = enabled(app, id);
-    let r = small_button(ui, icon, label, en, false);
+    let r = small_button(ui, icon, app.t(label), en, false);
     if r.clicked() {
         run(app, id, p);
         ui.close();

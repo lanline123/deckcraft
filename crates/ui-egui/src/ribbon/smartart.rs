@@ -12,11 +12,11 @@ pub(super) fn smartart_design(app: &mut SlideApp, ui: &mut Ui) {
     };
     let at = row.min(n.saturating_sub(1));
     group(ui, |ui| {
-        if big_button(ui, Icon::SmartArt, "Text\nPane", gid.is_some()).on_hover_text("Type and organise the diagram's text").clicked() {
+        if big_button(ui, Icon::SmartArt, app.t("Text\nPane"), gid.is_some()).on_hover_text(app.t("Type and organise the diagram's text")).clicked() {
             run(app, "view.pane", json!({"pane": "smartart", "toggle": true}));
         }
         rows(ui, |ui| {
-            let (main, arrow) = small_button_ex(ui, Icon::Plus, "Add Shape", gid.is_some(), false, true);
+            let (main, arrow) = small_button_ex(ui, Icon::Plus, app.t("Add Shape"), gid.is_some(), false, true);
             if let Some(arrow) = arrow {
                 widgets::split_menu(&main, &arrow, |ui| {
                     for (label, pos) in [
@@ -26,50 +26,50 @@ pub(super) fn smartart_design(app: &mut SlideApp, ui: &mut Ui) {
                         ("Add Shape Below", "below"),
                         ("Add Assistant", "assistant"),
                     ] {
-                        if ui.button(label).clicked() {
+                        if ui.button(app.t(label)).clicked() {
                             let index = if n == 0 { Value::Null } else { json!(at) };
                             run(app, "smartArt.addNode", json!({"id": gid, "index": index, "position": pos}));
                         }
                     }
                 });
             }
-            if small_button(ui, Icon::DecreaseIndent, "Promote", n > 0, false).clicked() {
+            if small_button(ui, Icon::DecreaseIndent, app.t("Promote"), n > 0, false).clicked() {
                 run(app, "smartArt.promote", json!({"id": gid, "index": at}));
             }
-            if small_button(ui, Icon::IncreaseIndent, "Demote", n > 0, false).clicked() {
+            if small_button(ui, Icon::IncreaseIndent, app.t("Demote"), n > 0, false).clicked() {
                 run(app, "smartArt.demote", json!({"id": gid, "index": at}));
             }
         });
         let pictures = kind.starts_with("picture");
-        if small_button(ui, Icon::Picture, "Insert Picture", pictures && n > 0, false)
-            .on_hover_text("Put a picture in the selected node's picture placeholder")
+        if small_button(ui, Icon::Picture, app.t("Insert Picture"), pictures && n > 0, false)
+            .on_hover_text(app.t("Put a picture in the selected node's picture placeholder"))
             .clicked()
         {
             run(app, "app.smartArtPictureDialog", json!({"id": gid, "index": at}));
         }
     });
     group(ui, |ui| {
-        let (main, arrow) = small_button_ex(ui, Icon::Layout, "Layouts", gid.is_some(), false, true);
+        let (main, arrow) = small_button_ex(ui, Icon::Layout, app.t("Layouts"), gid.is_some(), false, true);
         let outline = sel.as_ref().map(|(_, d)| d.nodes.clone());
         if let Some(arrow) = arrow {
             widgets::split_menu(&main, &arrow, |ui| {
                 smartart_gallery(app, ui, "smartArt.layout", json!({"id": gid}), &kind, (&style, &colors), outline.as_deref());
             });
         }
-        let (main, arrow) = small_button_ex(ui, Icon::Layout, "Convert", gid.is_some(), false, true);
+        let (main, arrow) = small_button_ex(ui, Icon::Layout, app.t("Convert"), gid.is_some(), false, true);
         if let Some(arrow) = arrow {
             widgets::split_menu(&main, &arrow, |ui| {
-                if ui.button("Convert to Text").clicked() {
+                if ui.button(app.t("Convert to Text")).clicked() {
                     run(app, "smartArt.toText", json!({"id": gid}));
                 }
-                if ui.button("Convert to Shapes").clicked() {
+                if ui.button(app.t("Convert to Shapes")).clicked() {
                     run(app, "smartArt.toShapes", json!({"id": gid}));
                 }
             });
         }
     });
     group(ui, |ui| {
-        let (main, arrow) = small_button_ex(ui, Icon::ChangeChartType, "Change Colors", gid.is_some(), false, true);
+        let (main, arrow) = small_button_ex(ui, Icon::ChangeChartType, app.t("Change Colors"), gid.is_some(), false, true);
         if let Some(arrow) = arrow {
             widgets::split_menu(&main, &arrow, |ui| {
                 for (k, label) in deckcraft_engine::cmd::smartart::COLORS {
@@ -77,22 +77,22 @@ pub(super) fn smartart_design(app: &mut SlideApp, ui: &mut Ui) {
                         ui.separator();
                     }
                     let on = colors == k || (colors.is_empty() && k == "colorful");
-                    if ui.selectable_label(on, label).clicked() {
+                    if ui.selectable_label(on, app.t(label)).clicked() {
                         run(app, "smartArt.colors", json!({"id": gid, "colors": k}));
                     }
                 }
             });
         }
-        let (main, arrow) = small_button_ex(ui, Icon::SmartArt, "Diagram Styles", gid.is_some(), false, true);
+        let (main, arrow) = small_button_ex(ui, Icon::SmartArt, app.t("Diagram Styles"), gid.is_some(), false, true);
         if let Some(arrow) = arrow {
             widgets::split_menu(&main, &arrow, |ui| {
                 for (k, label) in deckcraft_engine::cmd::smartart::STYLES {
                     if k == "polished" {
                         ui.separator();
-                        ui.label("3-D");
+                        ui.label(app.t("3-D"));
                     }
                     let on = style == k || (style.is_empty() && k == "flat");
-                    if ui.selectable_label(on, label).clicked() {
+                    if ui.selectable_label(on, app.t(label)).clicked() {
                         run(app, "smartArt.style", json!({"id": gid, "style": k}));
                     }
                 }

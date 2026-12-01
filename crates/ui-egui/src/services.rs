@@ -79,4 +79,11 @@ pub struct Services {
     /// answer with the target point; `None` — and hosts that never install the service —
     /// keep the platform's default placement for the window.
     pub presenter_pos: Option<Box<dyn FnMut() -> Option<egui::Pos2>>>,
+    /// The interface language for the editing surface (ribbon, panes, dialogs, menus,
+    /// status bar), chosen by the host when it builds the app. Not a callback: the
+    /// language is fixed for the life of the app, so a host that follows its own UI
+    /// language reads it at open time. Hosts that never set it — including the
+    /// standalone app — get the default, English, and the surface renders exactly as
+    /// it always has. The slide-show and presenter surfaces do not read this.
+    pub ui_locale: crate::i18n::UiLocale,
 }

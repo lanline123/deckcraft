@@ -217,37 +217,37 @@ pub fn contributors_ui(ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
         ui.label("Show");
         for m in NameMode::ALL {
-            if ui.selectable_label(v.names == m, m.label()).clicked() {
+            if ui.selectable_label(v.names == m, crate::i18n::t_ctx(ui.ctx(), m.label())).clicked() {
                 v.names = m;
             }
         }
         ui.separator();
-        let field = ui.label("Sort");
-        let combo = craft_ui::ComboBox::from_id_salt("credits_sort").selected_text(v.key.label().0).show_ui(ui, |ui| {
+        let field = ui.label(crate::i18n::t_ctx(ui.ctx(), "Sort"));
+        let combo = craft_ui::ComboBox::from_id_salt("credits_sort").selected_text(crate::i18n::t_ctx(ui.ctx(), v.key.label().0)).show_ui(ui, |ui| {
             for k in SortKey::ALL {
-                if ui.selectable_label(v.key == k, k.label().0).clicked() {
+                if ui.selectable_label(v.key == k, crate::i18n::t_ctx(ui.ctx(), k.label().0)).clicked() {
                     v.key = k;
                     v.ascending = k.default_ascending();
                 }
             }
         });
         let _ = combo.response.labelled_by(field.id);
-        if ui.button(if v.ascending { "▲" } else { "▼" }).on_hover_text("Reverse the order").clicked() {
+        if ui.button(if v.ascending { "▲" } else { "▼" }).on_hover_text(crate::i18n::t_ctx(ui.ctx(), "Reverse the order")).clicked() {
             v.ascending = !v.ascending;
         }
         ui.separator();
-        if ui.selectable_label(!v.table, "Grab bag").clicked() {
+        if ui.selectable_label(!v.table, crate::i18n::t_ctx(ui.ctx(), "Grab bag")).clicked() {
             v.table = false;
         }
-        if ui.selectable_label(v.table, "Table").clicked() {
+        if ui.selectable_label(v.table, crate::i18n::t_ctx(ui.ctx(), "Table")).clicked() {
             v.table = true;
         }
     });
     let list = sorted(CONTRIBUTORS, v.names, v.key, v.ascending);
-    ui.label(RichText::new(format!("{} contributors · {} commits", list.len(), group(TOTAL_COMMITS))).small().weak());
+    ui.label(RichText::new(crate::i18n::translate_fmt(crate::i18n::ctx_locale(ui.ctx()), "{} contributors · {} commits", &[&list.len().to_string(), &group(TOTAL_COMMITS)])).small().weak());
     ui.separator();
     if list.is_empty() {
-        ui.label("No contributor data was built into this copy.");
+        ui.label(crate::i18n::t_ctx(ui.ctx(), "No contributor data was built into this copy."));
     } else if v.table {
         // The table scrolls vertically itself, under a fixed header; it only scrolls sideways
         // once its columns are dragged wider than the dialog.
@@ -362,8 +362,8 @@ fn cells(c: &Contributor) -> [String; 9] {
 
 /// A contributor-table header. The sorted column is highlighted; its direction shows on the
 /// toolbar's sort-order button, so no arrow widens the column.
-fn header_text(k: SortKey) -> RichText {
-    RichText::new(k.label().1).strong()
+fn header_text(ctx: &egui::Context, k: SortKey) -> RichText {
+    RichText::new(crate::i18n::t_ctx(ctx, k.label().1)).strong()
 }
 
 fn table(ui: &mut egui::Ui, list: &[&Contributor], v: &mut View) {
@@ -373,15 +373,15 @@ fn table(ui: &mut egui::Ui, list: &[&Contributor], v: &mut View) {
         .iter()
         .enumerate()
         .map(|(i, &k)| match i.checked_sub(1) {
-            None => natural(ui, header_text(k), list.iter().map(|c| c.name(v.names))),
-            Some(col) => natural(ui, header_text(k), rows.iter().filter_map(|r| r.get(col).cloned())),
+            None => natural(ui, header_text(ui.ctx(), k), list.iter().map(|c| c.name(v.names))),
+            Some(col) => natural(ui, header_text(ui.ctx(), k), rows.iter().filter_map(|r| r.get(col).cloned())),
         })
         .collect();
     fitted_table(ui, "credits_table", &widths, &CONTRIBUTOR_GROW)
         .header(h + 4.0, |mut header| {
             for k in SortKey::ALL {
                 header.col(|ui| {
-                    let r = aligned(ui, k != SortKey::Name, |ui| ui.selectable_label(v.key == k, header_text(k))).on_hover_text(k.label().0);
+                    let r = aligned(ui, k != SortKey::Name, |ui| ui.selectable_label(v.key == k, header_text(ui.ctx(), k))).on_hover_text(crate::i18n::t_ctx(ui.ctx(), k.label().0));
 
                     if r.clicked() {
                         if v.key == k {
@@ -414,7 +414,7 @@ fn table(ui: &mut egui::Ui, list: &[&Contributor], v: &mut View) {
 /// About ▸ Models: AI models credited in Co-Authored-By trailers.
 pub fn models_ui(ui: &mut egui::Ui) {
     if MODELS.is_empty() {
-        ui.label("No model credits were built into this copy.");
+        ui.label(crate::i18n::t_ctx(ui.ctx(), "No model credits were built into this copy."));
         return;
     }
     let assisted: u64 = MODELS.iter().map(|m| m.commits).max().unwrap_or(0).max(1);
@@ -438,14 +438,14 @@ pub fn models_ui(ui: &mut egui::Ui) {
     let widths: Vec<f32> = titles
         .iter()
         .enumerate()
-        .map(|(i, title)| natural(ui, RichText::new(*title).strong(), rows.iter().filter_map(|r| r.get(i).cloned())))
+        .map(|(i, title)| natural(ui, RichText::new(crate::i18n::t_ctx(ui.ctx(), *title)).strong(), rows.iter().filter_map(|r| r.get(i).cloned())))
         .collect();
     egui::ScrollArea::horizontal().id_salt("credits_models").auto_shrink([false, false]).show(ui, |ui| {
         fitted_table(ui, "credits_models", &widths, &MODEL_GROW)
             .header(h + 4.0, |mut header| {
                 for (title, r) in titles.into_iter().zip(right) {
                     header.col(|ui| {
-                        aligned(ui, r, |ui| ui.label(RichText::new(title).strong()));
+                        aligned(ui, r, |ui| ui.label(RichText::new(crate::i18n::t_ctx(ui.ctx(), title)).strong()));
                     });
                 }
             })

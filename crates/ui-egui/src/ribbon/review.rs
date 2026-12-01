@@ -2,7 +2,7 @@ use super::{Icon, SlideApp, Ui, Value, big, big_button, big_button_ex, enabled, 
 
 fn comment_nav(app: &mut SlideApp, ui: &mut Ui, forward: bool) {
     let (icon, label, id) = if forward { (Icon::NextComment, "Next", "comment.next") } else { (Icon::PrevComment, "Previous", "comment.prev") };
-    if small_button(ui, icon, label, enabled(app, id), false).on_hover_text(tip(id, label)).clicked() {
+    if small_button(ui, icon, app.t(label), enabled(app, id), false).on_hover_text(tip(id, app.t(label))).clicked() {
         let params = match app.ui.comment_focus {
             Some((slide, index)) if app.session.active().is_some_and(|d| d.selection.slide == slide) => json!({"slide": slide, "index": index}),
             _ => json!({}),
@@ -26,17 +26,17 @@ pub(super) fn review(app: &mut SlideApp, ui: &mut Ui) {
         big(app, ui, Icon::Accessibility, "Check\nAccessibility", "app.dialog", json!({"id": "accessibility"}));
     });
     group(ui, |ui| {
-        let r = big_button(ui, Icon::Translate, "Translate", false);
-        let _ = r.on_hover_text("Translation needs a language model (not bundled)");
+        let r = big_button(ui, Icon::Translate, app.t("Translate"), false);
+        let _ = r.on_hover_text(app.t("Translation needs a language model (not bundled)"));
         big(app, ui, Icon::Language, "Language", "app.dialog", json!({"id": "language"}));
     });
     group(ui, |ui| {
         big(app, ui, Icon::Compare, "Compare", "app.compareDialog", json!({}));
         let comparing = enabled(app, "review.endCompare");
-        if big_button(ui, Icon::Check, "Accept\nAll", comparing).clicked() {
+        if big_button(ui, Icon::Check, app.t("Accept\nAll"), comparing).clicked() {
             run(app, "review.accept", json!({"all": true}));
         }
-        if big_button(ui, Icon::Close, "End\nReview", comparing).clicked() {
+        if big_button(ui, Icon::Close, app.t("End\nReview"), comparing).clicked() {
             run(app, "review.endCompare", json!({}));
             if app.ui.pane.as_deref() == Some("revisions") {
                 app.ui.pane = None;
@@ -51,7 +51,7 @@ pub(super) fn review(app: &mut SlideApp, ui: &mut Ui) {
         });
         big(app, ui, Icon::DeleteComment, "Delete", "comment.delete", json!({}));
         let show = app.ui.pane.as_deref() == Some("comments");
-        if big_button_ex(ui, Icon::ShowComments, "Show\nComments", true, false, show).0.clicked() {
+        if big_button_ex(ui, Icon::ShowComments, app.t("Show\nComments"), true, false, show).0.clicked() {
             let _ = app.run("view.pane", json!({"pane": "comments", "toggle": true}));
         }
     });

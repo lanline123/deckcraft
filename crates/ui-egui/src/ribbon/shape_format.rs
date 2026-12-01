@@ -10,8 +10,8 @@ use super::{
 /// Shape Format ▸ Text Effects ▸ Transform: No Transform, Follow Path, then the other presets.
 fn transform_gallery(app: &mut SlideApp, ui: &mut Ui) {
     let current = selected_warp(app);
-    ui.label(egui::RichText::new("Transform").font(theme::bold(12.0)));
-    ui.label("Follow Path");
+    ui.label(egui::RichText::new(app.t("Transform")).font(theme::bold(12.0)));
+    ui.label(app.t("Follow Path"));
     let mut picked = false;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
@@ -22,7 +22,7 @@ fn transform_gallery(app: &mut SlideApp, ui: &mut Ui) {
             }
         }
     });
-    ui.label("Warp");
+    ui.label(app.t("Warp"));
     egui::ScrollArea::vertical().max_height(220.0).id_salt("text_warp_gallery").show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
@@ -58,7 +58,7 @@ fn warp_tile(ui: &mut Ui, preset: &str, label: &str, selected: bool) -> bool {
         ui.painter().rect_filled(rect, CornerRadius::same(3), t.hover);
     }
     paint_warp_icon(ui.painter(), rect.shrink(4.0), (!preset.is_empty()).then_some(preset), t.text);
-    resp.on_hover_text(label).clicked()
+    resp.on_hover_text(crate::i18n::t_ctx(ui.ctx(), label)).clicked()
 }
 
 /// The preset's guides, or two straight lines for No Transform.
@@ -111,21 +111,21 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
     let sc = scheme(app);
     let sel = enabled(app, "shape.fill");
     group(ui, |ui| {
-        let r = big_button(ui, Icon::Shapes, "Shapes", true);
+        let r = big_button(ui, Icon::Shapes, app.t("Shapes"), true);
         egui::Popup::menu(&r).show(|ui| {
             if let Some(p) = shapes_gallery(ui) {
                 app.session.set_tool(deckcraft_engine::ToolKind::Shape { preset: p.to_string() });
             }
         });
         big(app, ui, Icon::TextBox, "Text\nBox", "insert.textBox", json!({}));
-        let r = big_button(ui, Icon::EditShape, "Edit\nShape", sel);
+        let r = big_button(ui, Icon::EditShape, app.t("Edit\nShape"), sel);
         egui::Popup::menu(&r).show(|ui| {
-            ui.label("Change Shape");
+            ui.label(app.t("Change Shape"));
             if let Some(p) = shapes_gallery(ui) {
                 run(app, "shape.change", json!({"preset": p}));
             }
             ui.separator();
-            if ui.add_enabled(enabled(app, "shape.editPoints"), egui::Button::new("Edit Points")).clicked() {
+            if ui.add_enabled(enabled(app, "shape.editPoints"), egui::Button::new(app.t("Edit Points"))).clicked() {
                 run(app, "shape.editPoints", json!({"on": true}));
                 ui.close();
             }
@@ -133,10 +133,10 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
             smooth_corners_row(app, ui);
         });
         let can_merge = enabled(app, "shape.merge");
-        let r = big_button(ui, Icon::MergeShapes, "Merge\nShapes", can_merge).on_hover_text("Merge Shapes");
+        let r = big_button(ui, Icon::MergeShapes, app.t("Merge\nShapes"), can_merge).on_hover_text(app.t("Merge Shapes"));
         egui::Popup::menu(&r).show(|ui| {
             for (op, label) in deckcraft_engine::cmd::merge::OPS {
-                if ui.button(label).clicked() {
+                if ui.button(app.t(label)).clicked() {
                     run(app, "shape.merge", json!({"op": op}));
                     ui.close();
                 }
@@ -144,17 +144,17 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
         });
     });
     group(ui, |ui| {
-        let r = big_button(ui, Icon::QuickStyles, "Shape\nStyles", sel);
+        let r = big_button(ui, Icon::QuickStyles, app.t("Shape\nStyles"), sel);
         egui::Popup::menu(&r).width(330.0).show(|ui| quick_styles(app, ui));
         rows(ui, |ui| {
-            let (m, a) = small_button_ex(ui, Icon::ShapeFill, "Shape Fill", sel, false, true);
+            let (m, a) = small_button_ex(ui, Icon::ShapeFill, app.t("Shape Fill"), sel, false, true);
             if m.clicked() {
                 let c = app.last_fill.clone();
                 run(app, "shape.fill", json!({"color": c}));
             }
             if let Some(a) = a {
                 widgets::color_popup(&a).show(|ui| {
-                    if let Some(c) = widgets::color_grid(ui, &sc, Some("No Fill")) {
+                    if let Some(c) = widgets::color_grid(ui, &sc, Some(app.t("No Fill"))) {
                         match c {
                             Some(c) => {
                                 app.last_fill = cref_param(&c);
@@ -163,13 +163,13 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
                             None => run(app, "shape.fill", json!({"none": true})),
                         }
                     }
-                    if ui.button("Gradient…").clicked() {
+                    if ui.button(app.t("Gradient…")).clicked() {
                         let _ = app.run("view.pane", json!({"pane": "format", "tab": "fill"}));
                         ui.close();
                     }
                 });
             }
-            let (m, a) = small_button_ex(ui, Icon::ShapeOutline, "Shape Outline", sel, false, true);
+            let (m, a) = small_button_ex(ui, Icon::ShapeOutline, app.t("Shape Outline"), sel, false, true);
             if m.clicked() {
                 let c = app.last_outline.clone();
                 run(app, "shape.line", json!({"color": c}));
@@ -177,7 +177,7 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
             if let Some(a) = a {
                 widgets::color_popup(&a).show(|ui| outline_menu(app, ui, &sc));
             }
-            let (main, arrow) = small_button_ex(ui, Icon::ShapeEffects, "Shape Effects", sel, false, true);
+            let (main, arrow) = small_button_ex(ui, Icon::ShapeEffects, app.t("Shape Effects"), sel, false, true);
             if let Some(arrow) = arrow {
                 widgets::split_menu(&main, &arrow, |ui| effects_menu(app, ui));
             }
@@ -185,7 +185,7 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
     });
     group(ui, |ui| {
         rows(ui, |ui| {
-            let (main, arrow) = small_button_ex(ui, Icon::TextFill, "Text Fill", sel, false, true);
+            let (main, arrow) = small_button_ex(ui, Icon::TextFill, app.t("Text Fill"), sel, false, true);
             if let Some(arrow) = arrow {
                 widgets::split_color_popup(&main, &arrow).show(|ui| {
                     if let Some(Some(c)) = widgets::color_grid(ui, &sc, None) {
@@ -197,17 +197,17 @@ pub(super) fn shape_format(app: &mut SlideApp, ui: &mut Ui) {
                     }
                 });
             }
-            let (main, arrow) = small_button_ex(ui, Icon::TextOutline, "Text Outline", sel, false, true);
+            let (main, arrow) = small_button_ex(ui, Icon::TextOutline, app.t("Text Outline"), sel, false, true);
             if let Some(arrow) = arrow {
                 widgets::split_color_popup(&main, &arrow).show(|ui| {
-                    if let Some(c) = widgets::color_grid(ui, &sc, Some("No Outline")) {
+                    if let Some(c) = widgets::color_grid(ui, &sc, Some(app.t("No Outline"))) {
                         run(app, "format.textOutline", json!({"color": c.map(|c| cref_param(&c))}));
                     }
                 });
             }
-            let r = small_button(ui, Icon::TextEffects, "Text Effects", sel, false);
+            let r = small_button(ui, Icon::TextEffects, app.t("Text Effects"), sel, false);
             egui::Popup::menu(&r).width(312.0).show(|ui| {
-                if ui.button("Shadow").clicked() {
+                if ui.button(app.t("Shadow")).clicked() {
                     run(app, "format.textShadow", json!({}));
                     ui.close();
                 }
@@ -253,10 +253,10 @@ fn smooth_corners_row(app: &mut SlideApp, ui: &mut egui::Ui) {
     }
     let usable = radius.is_some() || ui.data(|d| d.get_temp::<(f64, f64)>(key)).is_some();
     ui.horizontal(|ui| {
-        let label = ui.label("Smooth Corners");
+        let label = ui.label(app.t("Smooth Corners"));
         let mut pct = state.1;
         let resp = ui.add_enabled(usable, egui::Slider::new(&mut pct, 0.0..=100.0).suffix("%").integer()).labelled_by(label.id);
-        let resp = if usable { resp } else { resp.on_disabled_hover_text("For rectangles and rounded rectangles") };
+        let resp = if usable { resp } else { resp.on_disabled_hover_text(app.t("For rectangles and rounded rectangles")) };
         if resp.changed() {
             state.1 = pct;
             ui.data_mut(|d| d.insert_temp(key, state));

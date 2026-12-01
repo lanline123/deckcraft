@@ -3,7 +3,7 @@ use super::{
 };
 
 pub fn arrange_menu(app: &mut SlideApp, ui: &mut Ui) {
-    ui.label(egui::RichText::new("Order Objects").font(theme::bold(12.0)));
+    ui.label(egui::RichText::new(app.t("Order Objects")).font(theme::bold(12.0)));
     for (l, id, ic) in [
         ("Bring to Front", "arrange.bringToFront", Icon::BringToFront),
         ("Send to Back", "arrange.sendToBack", Icon::SendToBack),
@@ -13,20 +13,20 @@ pub fn arrange_menu(app: &mut SlideApp, ui: &mut Ui) {
         menu_item(app, ui, ic, l, id, json!({}));
     }
     ui.separator();
-    ui.label(egui::RichText::new("Group Objects").font(theme::bold(12.0)));
+    ui.label(egui::RichText::new(app.t("Group Objects")).font(theme::bold(12.0)));
     menu_item(app, ui, Icon::Group, "Group", "arrange.group", json!({}));
     menu_item(app, ui, Icon::Ungroup, "Ungroup", "arrange.ungroup", json!({}));
     menu_item(app, ui, Icon::Group, "Regroup", "arrange.regroup", json!({}));
     ui.separator();
-    ui.label(egui::RichText::new("Position Objects").font(theme::bold(12.0)));
-    ui.menu_button("Align", |ui| align_menu(app, ui));
-    ui.menu_button("Rotate", |ui| {
+    ui.label(egui::RichText::new(app.t("Position Objects")).font(theme::bold(12.0)));
+    ui.menu_button(app.t("Align"), |ui| align_menu(app, ui));
+    ui.menu_button(app.t("Rotate"), |ui| {
         menu_item(app, ui, Icon::RotateRight, "Rotate Right 90°", "arrange.rotateRight", json!({}));
         menu_item(app, ui, Icon::RotateLeft, "Rotate Left 90°", "arrange.rotateLeft", json!({}));
         menu_item(app, ui, Icon::FlipV, "Flip Vertical", "arrange.flipVertical", json!({}));
         menu_item(app, ui, Icon::FlipH, "Flip Horizontal", "arrange.flipHorizontal", json!({}));
     });
-    if ui.button("Selection Pane…").clicked() {
+    if ui.button(app.t("Selection Pane…")).clicked() {
         let _ = app.run("view.pane", json!({"pane": "selection"}));
         ui.close();
     }
@@ -52,7 +52,7 @@ pub fn align_menu(app: &mut SlideApp, ui: &mut Ui) {
     ui.separator();
     let en = enabled(app, "arrange.align");
     for (l, slide) in [("Align to Slide", true), ("Align Selected Objects", false)] {
-        if widgets::check_item(ui, l, en, to_slide == slide).clicked() {
+        if widgets::check_item(ui, app.t(l), en, to_slide == slide).clicked() {
             app.align_to = Some((selection.clone(), slide));
             ui.close();
         }
@@ -72,7 +72,7 @@ fn align_to_slide(choice: Option<&(Vec<ShapeId>, bool)>, selection: &[ShapeId]) 
 pub(super) fn arrange_group(app: &mut SlideApp, ui: &mut Ui) {
     group(ui, |ui| {
         let sel = enabled(app, "arrange.bringForward");
-        let (m, a) = big_button_ex(ui, Icon::BringForward, "Bring\nForward", sel, true, false);
+        let (m, a) = big_button_ex(ui, Icon::BringForward, app.t("Bring\nForward"), sel, true, false);
         if m.clicked() {
             run(app, "arrange.bringForward", json!({}));
         }
@@ -82,7 +82,7 @@ pub(super) fn arrange_group(app: &mut SlideApp, ui: &mut Ui) {
                 menu_item(app, ui, Icon::BringToFront, "Bring to Front", "arrange.bringToFront", json!({}));
             });
         }
-        let (m, a) = big_button_ex(ui, Icon::SendBackward, "Send\nBackward", sel, true, false);
+        let (m, a) = big_button_ex(ui, Icon::SendBackward, app.t("Send\nBackward"), sel, true, false);
         if m.clicked() {
             run(app, "arrange.sendBackward", json!({}));
         }
@@ -93,10 +93,10 @@ pub(super) fn arrange_group(app: &mut SlideApp, ui: &mut Ui) {
             });
         }
         big(app, ui, Icon::SelectionPane, "Selection\nPane", "view.pane", json!({"pane": "selection"}));
-        let r = big_button(ui, Icon::AlignObjects, "Align", sel);
+        let r = big_button(ui, Icon::AlignObjects, app.t("Align"), sel);
         egui::Popup::menu(&r).show(|ui| align_menu(app, ui));
         rows(ui, |ui| {
-            let (main, arrow) = small_button_ex(ui, Icon::Group, "Group", sel, false, true);
+            let (main, arrow) = small_button_ex(ui, Icon::Group, app.t("Group"), sel, false, true);
             if main.clicked() {
                 run(app, "arrange.group", json!({}));
             }
@@ -107,7 +107,7 @@ pub(super) fn arrange_group(app: &mut SlideApp, ui: &mut Ui) {
                     menu_item(app, ui, Icon::Group, "Regroup", "arrange.regroup", json!({}));
                 });
             }
-            let (main, arrow) = small_button_ex(ui, Icon::Rotate, "Rotate", sel, false, true);
+            let (main, arrow) = small_button_ex(ui, Icon::Rotate, app.t("Rotate"), sel, false, true);
             if main.clicked() {
                 run(app, "arrange.rotateRight", json!({}));
             }
@@ -132,8 +132,8 @@ pub(super) fn size_group(app: &mut SlideApp, ui: &mut Ui) {
     group(ui, |ui| {
         rows(ui, |ui| {
             let Some(x) = bx else {
-                ui.label("Height:");
-                ui.label("Width:");
+                ui.label(app.t("Height:"));
+                ui.label(app.t("Width:"));
                 return;
             };
             let len = app.session.prefs.units;
@@ -141,19 +141,19 @@ pub(super) fn size_group(app: &mut SlideApp, ui: &mut Ui) {
             // " cm" needs more room than the inch mark.
             let width = if len == deckcraft_geom::Unit::Inches { 54.0 } else { 66.0 };
             ui.horizontal(|ui| {
-                ui.label("Height:");
-                if let Some(v) = widgets::spinner(ui, "sh", "Height", x.h / ppu, 0.1, suffix, width) {
+                ui.label(app.t("Height:"));
+                if let Some(v) = widgets::spinner(ui, "sh", app.t("Height"), x.h / ppu, 0.1, suffix, width) {
                     run(app, "shape.resize", json!({"h": v.max(0.0) * ppu}));
                 }
             });
             ui.horizontal(|ui| {
-                ui.label("Width: ");
-                if let Some(v) = widgets::spinner(ui, "sw", "Width", x.w / ppu, 0.1, suffix, width) {
+                ui.label(app.t("Width: "));
+                if let Some(v) = widgets::spinner(ui, "sw", app.t("Width"), x.w / ppu, 0.1, suffix, width) {
                     run(app, "shape.resize", json!({"w": v.max(0.0) * ppu}));
                 }
             });
         });
-        if ui.add_enabled(bx.is_some(), egui::Button::new("Size and Position…")).clicked() {
+        if ui.add_enabled(bx.is_some(), egui::Button::new(app.t("Size and Position…"))).clicked() {
             run(app, "shape.sizePosition", json!({}));
         }
     });

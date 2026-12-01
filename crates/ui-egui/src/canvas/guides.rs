@@ -38,6 +38,7 @@ pub(super) fn draw_guides(app: &SlideApp, painter: &egui::Painter, xf: Xf, slide
                 (false, _, true) => " below centre",
                 _ => " (centre)",
             };
+            let side = app.t(side);
             let label = format!("{:.0} pt{side}", off.abs());
             let at = if g.vertical { pos2(a.x + 6.0, slide.min.y + 6.0) } else { pos2(slide.min.x + 6.0, a.y + 4.0) };
             let galley = painter.layout_no_wrap(label, theme::font(11.0), t.text);

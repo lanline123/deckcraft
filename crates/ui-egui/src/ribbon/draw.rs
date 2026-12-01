@@ -7,11 +7,11 @@ pub(super) fn draw(app: &mut SlideApp, ui: &mut Ui) {
     let cur = app.session.tool.kind.clone();
     group(ui, |ui| {
         let sel = matches!(cur, ToolKind::Select);
-        if big_button_ex(ui, Icon::LassoSelect, "Select", true, false, sel).0.clicked() {
+        if big_button_ex(ui, Icon::LassoSelect, app.t("Select"), true, false, sel).0.clicked() {
             app.session.set_tool(ToolKind::Select);
         }
         let er = matches!(&cur, ToolKind::Ink { mode, .. } if mode == "eraser");
-        if big_button_ex(ui, Icon::Eraser, "Eraser", true, false, er).0.clicked() {
+        if big_button_ex(ui, Icon::Eraser, app.t("Eraser"), true, false, er).0.clicked() {
             app.session.set_tool(ToolKind::Ink { mode: "eraser".into(), color: deckcraft_color::Rgba::BLACK, width: 2.0 });
         }
     });
@@ -25,21 +25,21 @@ pub(super) fn draw(app: &mut SlideApp, ui: &mut Ui) {
         ];
         for (icon, label, mode, color, width) in pens {
             let on = matches!(&cur, ToolKind::Ink { mode: m, color: c, .. } if m == mode && *c == color);
-            if big_button_ex(ui, icon, label, true, false, on).0.clicked() {
+            if big_button_ex(ui, icon, app.t(label), true, false, on).0.clicked() {
                 app.session.set_tool(ToolKind::Ink { mode: mode.into(), color, width });
             }
         }
     });
     group(ui, |ui| {
         let has_ink = app.session.doc().is_ok_and(|d| d.shapes().iter().any(|s| matches!(s.kind, deckcraft_model::ShapeKind::Ink { .. })));
-        let r = big_button(ui, Icon::InkToShape, "Ink to\nShape", has_ink);
-        if r.on_hover_text("Ink to Shape: turn drawn lines, rectangles, ovals and triangles into shapes").clicked() {
+        let r = big_button(ui, Icon::InkToShape, app.t("Ink to\nShape"), has_ink);
+        if r.on_hover_text(app.t("Ink to Shape: turn drawn lines, rectangles, ovals and triangles into shapes")).clicked() {
             app.session.set_tool(ToolKind::Select);
             run(app, "draw.inkToShape", json!({}));
         }
-        let r = big_button(ui, Icon::InkToText, "Ink to\nText", false);
-        let _ = r.on_hover_text("Ink to Text (coming soon)");
-        let r = big_button(ui, Icon::InkToMath, "Ink to\nMath", false);
-        let _ = r.on_hover_text("Ink to Math (coming soon)");
+        let r = big_button(ui, Icon::InkToText, app.t("Ink to\nText"), false);
+        let _ = r.on_hover_text(app.t("Ink to Text (coming soon)"));
+        let r = big_button(ui, Icon::InkToMath, app.t("Ink to\nMath"), false);
+        let _ = r.on_hover_text(app.t("Ink to Math (coming soon)"));
     });
 }

@@ -35,6 +35,26 @@ impl SlideApp {
         self.print_previews.cleanup();
     }
 
+    /// The interface language the host chose for this app
+    /// ([`Services::ui_locale`]); English unless a host set it.
+    pub fn locale(&self) -> crate::i18n::UiLocale {
+        self.services.ui_locale
+    }
+
+    /// Translate an English editing-surface string into the app's
+    /// interface language. In English — or for a string with no
+    /// entry — this returns the source unchanged, so call sites can
+    /// route every literal through here unconditionally.
+    pub fn t<'a>(&self, en: &'a str) -> &'a str {
+        crate::i18n::translate(self.services.ui_locale, en)
+    }
+
+    /// [`Self::t`] for a `format!`-style template: translates the
+    /// template, then substitutes `args` into its `{}` holes.
+    pub fn tf(&self, en: &str, args: &[&str]) -> String {
+        crate::i18n::translate_fmt(self.services.ui_locale, en, args)
+    }
+
     /// Build application UI state, taking ownership of audio output and initialising media, dialogs,
     /// synthetic input, and timing fields.
     pub fn new(session: Session, mut services: Services) -> Self {
@@ -282,6 +302,7 @@ impl SlideApp {
             log::debug!("ignoring SlideApp::ui for render-only viewport {:?}", ctx.viewport_id());
             return;
         }
+        crate::i18n::set_ctx_locale(&ctx, self.services.ui_locale);
         self.ui_inner(ui);
         // The last writer (all panels, dialogs, the custom producer and deferred child windows)
         // has run. Observe the actual custom descriptor for this pass, then reconcile the reset
@@ -298,6 +319,7 @@ impl SlideApp {
             log::debug!("ignoring SlideApp::embedded_normal_ui for render-only viewport {:?}", ctx.viewport_id());
             return;
         }
+        crate::i18n::set_ctx_locale(&ctx, self.services.ui_locale);
         self.ime_frame_viewport = Some(ctx.viewport_id());
         self.ime_pending = None;
         if !self.ui_setup(&ctx) {
@@ -343,6 +365,7 @@ impl SlideApp {
             log::debug!("ignoring SlideApp::embedded_full_ui for render-only viewport {:?}", ctx.viewport_id());
             return;
         }
+        crate::i18n::set_ctx_locale(&ctx, self.services.ui_locale);
         self.ime_frame_viewport = Some(ctx.viewport_id());
         self.ime_pending = None;
         if !self.ui_setup(&ctx) {

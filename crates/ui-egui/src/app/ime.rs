@@ -18,6 +18,14 @@ impl SlideApp {
                 .collect()
         });
         self.ui_fonts.note(ctx, &typed);
+        // The scan above covers document text, not chrome: in
+        // Chinese mode the editing surface's own strings need the
+        // borrowed CJK face too, so feed the font fallback the
+        // whole translated vocabulary once (its seen-set makes
+        // later frames cheap).
+        if self.services.ui_locale.is_zh() {
+            self.ui_fonts.note(ctx, crate::i18n::zh_coverage_text());
+        }
         for d in self.session.documents() {
             self.ui_fonts.note(ctx, &d.title());
         }

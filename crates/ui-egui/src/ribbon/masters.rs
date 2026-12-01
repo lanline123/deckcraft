@@ -23,33 +23,33 @@ pub(super) fn slide_master(app: &mut SlideApp, ui: &mut Ui) {
         rows(ui, |ui| {
             let (preserve, title, footers) = master_checks(app);
             let mut on = preserve;
-            if ui.checkbox(&mut on, "Preserve").changed() {
+            if ui.checkbox(&mut on, app.t("Preserve")).changed() {
                 run(app, "master.preserve", json!({"preserve": on}));
             }
             let mut on = title;
-            if ui.checkbox(&mut on, "Title").changed() {
+            if ui.checkbox(&mut on, app.t("Title")).changed() {
                 run(app, "master.placeholders", json!({"title": on}));
             }
             let mut on = footers;
-            if ui.checkbox(&mut on, "Footers").changed() {
+            if ui.checkbox(&mut on, app.t("Footers")).changed() {
                 run(app, "master.placeholders", json!({"footers": on}));
             }
         });
     });
     group(ui, |ui| {
-        let r = big_button(ui, Icon::Table, "Insert\nPlaceholder", true);
+        let r = big_button(ui, Icon::Table, app.t("Insert\nPlaceholder"), true);
         egui::Popup::menu(&r).show(|ui| {
             for (l, k) in
                 [("Content", "content"), ("Text", "text"), ("Picture", "picture"), ("Chart", "chart"), ("Table", "table"), ("Media", "media")]
             {
-                if ui.button(l).clicked() {
+                if ui.button(app.t(l)).clicked() {
                     run(app, "master.insertPlaceholder", json!({"kind": k}));
                 }
             }
         });
     });
     group(ui, |ui| {
-        let r = big_button(ui, Icon::Themes, "Themes", true);
+        let r = big_button(ui, Icon::Themes, app.t("Themes"), true);
         egui::Popup::menu(&r).show(|ui| {
             for th in deckcraft_model::theme::builtin_themes() {
                 if ui.button(&th.name).clicked() {
@@ -57,14 +57,14 @@ pub(super) fn slide_master(app: &mut SlideApp, ui: &mut Ui) {
                 }
             }
             ui.separator();
-            if ui.button("Browse for Themes…").clicked() {
+            if ui.button(app.t("Browse for Themes…")).clicked() {
                 run(app, "app.browseThemeDialog", json!({}));
             }
         });
         big(app, ui, Icon::FormatBackground, "Background\nStyles", "view.pane", json!({"pane": "background"}));
     });
     group(ui, |ui| {
-        if big_button(ui, Icon::Close, "Close\nMaster View", true).clicked() {
+        if big_button(ui, Icon::Close, app.t("Close\nMaster View"), true).clicked() {
             run(app, "view.closeMaster", json!({}));
         }
     });
@@ -83,7 +83,7 @@ pub(super) fn notes_master(app: &mut SlideApp, ui: &mut Ui) {
             rows(ui, |ui| {
                 for (label, key, k) in col {
                     let mut on = shown(app, k);
-                    if ui.checkbox(&mut on, label).changed() {
+                    if ui.checkbox(&mut on, app.t(label)).changed() {
                         run(app, "notes.placeholders", json!({ key: on }));
                     }
                 }
@@ -94,7 +94,7 @@ pub(super) fn notes_master(app: &mut SlideApp, ui: &mut Ui) {
         big(app, ui, Icon::FormatBackground, "Background\nStyles", "view.pane", json!({"pane": "background"}));
     });
     group(ui, |ui| {
-        if big_button(ui, Icon::Close, "Close\nMaster View", true).clicked() {
+        if big_button(ui, Icon::Close, app.t("Close\nMaster View"), true).clicked() {
             run(app, "view.closeMaster", json!({}));
         }
     });
@@ -102,10 +102,10 @@ pub(super) fn notes_master(app: &mut SlideApp, ui: &mut Ui) {
 
 pub(super) fn handout_master(app: &mut SlideApp, ui: &mut Ui) {
     group(ui, |ui| {
-        let r = big_button(ui, Icon::Layout, &format!("Slides Per\nPage: {}", app.ui.handout_per_page), true);
+        let r = big_button(ui, Icon::Layout, &app.tf("Slides Per\nPage: {}", &[&app.ui.handout_per_page.to_string()]), true);
         egui::Popup::menu(&r).show(|ui| {
             for n in [1u8, 2, 3, 4, 6, 9] {
-                if ui.selectable_label(app.ui.handout_per_page == n, format!("{n} Slide{}", if n == 1 { "" } else { "s" })).clicked() {
+                if ui.selectable_label(app.ui.handout_per_page == n, if n == 1 { app.tf("{} Slide", &[&n.to_string()]) } else { app.tf("{} Slides", &[&n.to_string()]) }).clicked() {
                     app.ui.handout_per_page = n;
                 }
             }
@@ -124,7 +124,7 @@ pub(super) fn handout_master(app: &mut SlideApp, ui: &mut Ui) {
                 ("Page Number", "pageNumber", PhType::SlideNum),
             ] {
                 let mut on = shown(app, k);
-                if ui.checkbox(&mut on, label).changed() {
+                if ui.checkbox(&mut on, app.t(label)).changed() {
                     run(app, "handout.placeholders", json!({ key: on }));
                 }
             }
@@ -134,7 +134,7 @@ pub(super) fn handout_master(app: &mut SlideApp, ui: &mut Ui) {
         big(app, ui, Icon::FormatBackground, "Background\nStyles", "view.pane", json!({"pane": "background"}));
     });
     group(ui, |ui| {
-        if big_button(ui, Icon::Close, "Close\nMaster View", true).clicked() {
+        if big_button(ui, Icon::Close, app.t("Close\nMaster View"), true).clicked() {
             run(app, "view.closeMaster", json!({}));
         }
     });
