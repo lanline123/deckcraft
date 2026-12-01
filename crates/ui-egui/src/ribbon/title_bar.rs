@@ -34,16 +34,21 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut Ui) {
     let (height, left, control_h) = title_geometry(app.integrated_titlebar);
     egui::Panel::top("title_bar").exact_size(height).frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
         let rect = ui.max_rect();
-        // Dragging the empty title bar moves the window.
+        // Dragging the empty title bar moves the window. In the embedded
+        // full editor the window belongs to the host: the drag surface is
+        // still announced, but it must not move or maximise the host's
+        // window.
         let drag = ui.interact(rect, ui.scope_id().with("titledrag"), Sense::click_and_drag());
         // The drag surface is not a button: a full-width Button would be announced as one.
         drag.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Window, true, "Window title bar"));
-        if drag.drag_started() {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
-        }
-        if drag.double_clicked() {
-            let max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+        if !app.embedded_full {
+            if drag.drag_started() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+            if drag.double_clicked() {
+                let max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+            }
         }
         let mut child = ui.new_child(
             egui::UiBuilder::new()
@@ -67,15 +72,19 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut Ui) {
         if icon_toggle(&mut right, Icon::Search, "Search commands (⇧⌘P)", true, false).clicked() {
             app.palette = Some((String::new(), 0));
         }
-        let share = right.add(
-            egui::Button::new(egui::RichText::new("  Present  ").color(t.accent_text).font(theme::bold(13.0)))
-                .fill(t.accent)
-                .corner_radius(control_h / 2.0)
-                .min_size(vec2(84.0, control_h)),
-        );
-        if share.clicked() && has_doc {
-            let from = app.session.active().map(|d| d.selection.slide).unwrap_or(0);
-            app.start_show(from, false);
+        // No Present button in the embedded full editor: presenting is
+        // the host's job, through its own show surfaces.
+        if !app.embedded_full {
+            let share = right.add(
+                egui::Button::new(egui::RichText::new("  Present  ").color(t.accent_text).font(theme::bold(13.0)))
+                    .fill(t.accent)
+                    .corner_radius(control_h / 2.0)
+                    .min_size(vec2(84.0, control_h)),
+            );
+            if share.clicked() && has_doc {
+                let from = app.session.active().map(|d| d.selection.slide).unwrap_or(0);
+                app.start_show(from, false);
+            }
         }
         if icon_toggle(&mut right, Icon::CommentsBubble, "Comments", has_doc, app.ui.pane.as_deref() == Some("comments")).clicked() {
             let _ = app.run("view.pane", json!({"pane": "comments", "toggle": true}));

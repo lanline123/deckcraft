@@ -18,6 +18,49 @@ impl SlideApp {
     /// Run a command by id (UI commands here, everything else in the engine). Errors show in the
     /// status bar and are returned.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        // Embedded full editor fences (qimu 106): the document is a
+        // memory-only copy under the host's version governance, so
+        // anything that would open the app shell (Backstage, print,
+        // export, update checks), manage documents (new / open / close /
+        // new window), start a show, or write a real file is refused
+        // here — one gate for the ribbon, the menus, the command palette
+        // and the keyboard alike. Saves are rerouted to the host: plain
+        // Save and Save As both leave as PPTX bytes through
+        // `save_to_host`, whatever path a caller had in mind.
+        if self.embedded_full && matches!(id, "file.save" | "file.saveAs") {
+            let ext = if id == "file.saveAs" { Some("pptx") } else { None };
+            let r = self.save_to_host(ext).map(|name| json!({"path": name}));
+            if let Err(e) = &r {
+                self.set_status(e.clone());
+            }
+            self.drain_requests();
+            return r;
+        }
+        if self.embedded_full
+            && matches!(
+                id,
+                "app.backstage"
+                    | "app.closePresentation"
+                    | "app.checkUpdates"
+                    | "app.print"
+                    | "app.exportDialog"
+                    | "app.compareDialog"
+                    | "view.newWindow"
+                    | "view.reading"
+                    | "show.start"
+                    | "show.presenter"
+                    | "file.new"
+                    | "file.open"
+                    | "file.close"
+                    | "file.openBytes"
+                    | "file.export"
+            )
+        {
+            let e = format!("{id} is not available in the embedded editor");
+            self.set_status(e.clone());
+            self.drain_requests();
+            return Err(e);
+        }
         let r = if UI_COMMANDS.iter().any(|c| c.0 == id) {
             self.run_ui(id, &params)
         } else if id == "file.save" && self.services.host_save.is_some() && params.get("path").is_none() {

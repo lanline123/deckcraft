@@ -30,6 +30,12 @@ impl SlideApp {
     /// Leave animation preview, stop editor-owned media, and create a show at the requested slide
     /// with the current reading/presenter configuration; an out-of-range slide starts an ended show.
     pub fn start_show(&mut self, from: usize, reading: bool) {
+        if self.embedded_full {
+            // Fenced in the embedded full editor: slide shows (and the
+            // transition preview, which rides one) run through the
+            // host's presentation surfaces, never inside the editor.
+            return;
+        }
         self.anim_preview = None;
         self.media.stop_owned(media::Owner::Editor);
         let presenter = self.ui.presenter_view && !reading && self.second_display();

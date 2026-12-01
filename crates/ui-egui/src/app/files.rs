@@ -521,9 +521,19 @@ impl SlideApp {
         use deckcraft_engine::cmd::file::{format_for_path, mark_saved, save_bytes};
         let Some(d) = self.session.active() else { return Err("no presentation is open".into()) };
         let own = d.path.as_deref().and_then(|p| std::path::Path::new(p).file_name()).map(|n| n.to_string_lossy().to_string());
-        let (name, save_as) = match (ext, own) {
-            (None, Some(own)) => (own, false),
-            (ext, _) => (format!("{}.{}", d.title(), ext.unwrap_or("deckcraft")), true),
+        let (name, save_as) = if self.embedded_full {
+            // Embedded full editor (qimu 106): the document has no file
+            // of its own — every save leaves as PPTX bytes for the
+            // host's version governance, whatever format Save As asked
+            // for. Plain Save reports `save_as: false` (the host's
+            // overwrite channel); Save As reports `true` (the host's
+            // new-version channel).
+            (format!("{}.pptx", d.title()), ext.is_some())
+        } else {
+            match (ext, own) {
+                (None, Some(own)) => (own, false),
+                (ext, _) => (format!("{}.{}", d.title(), ext.unwrap_or("deckcraft")), true),
+            }
         };
         let saved = save_bytes(&d.doc, format_for_path(&name)).map_err(|e| e.to_string()).and_then(|bytes| {
             let host = self.services.host_save.as_mut().ok_or("no page to save to")?;

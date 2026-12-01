@@ -81,6 +81,7 @@ impl SlideApp {
             canvas_region: None,
             palette: None,
             integrated_titlebar: false,
+            embedded_full: false,
             backstage: None,
             pending_urls: vec![],
             print_previews: files::PrintPreviews::default(),
@@ -247,8 +248,11 @@ impl SlideApp {
         if !self.synthetic.is_empty() || !self.synthetic_next.is_empty() || self.synthetic_pending {
             ctx.request_repaint();
         }
-        // Closing the window with unsaved changes asks first.
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed && self.session.documents().iter().any(|d| d.is_dirty()) {
+        // Closing the window with unsaved changes asks first. In the
+        // embedded full editor the window belongs to the host, whose own
+        // close guard reads the session dirty flag — the guest must not
+        // cancel the host's close or ask its own question.
+        if !self.embedded_full && ctx.input(|i| i.viewport().close_requested()) && !self.quit_confirmed && self.session.documents().iter().any(|d| d.is_dirty()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.show = None;
             if self.dialog.as_ref().is_none_or(|d| d.id != "quit") {
@@ -311,6 +315,104 @@ impl SlideApp {
         }
         thumbs::show(self, ui);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| canvas::show(self, ui));
+        self.drain_requests();
+        self.perf.frame_ms = now_ms() - t0;
+        self.ui_end(&ctx);
+        self.ime_frame_viewport = Some(ctx.viewport_id());
+        let custom = self.observe_ime(&ctx);
+        self.finalize_ime_reset(&ctx, custom);
+    }
+
+    /// Draw the FULL editor page inside a host region (qimu 106, the
+    /// embedded counterpart of [`Self::ui`]): title bar, ribbon, status
+    /// bar, task pane, thumbnail pane, canvas, notes pane, dialogs,
+    /// command palette and toasts — the complete editing composition.
+    ///
+    /// Only the application shell is fenced off (see
+    /// [`SlideApp::embedded_full`]): the title bar loses its window
+    /// drag / maximise and its Present button, the ribbon loses the
+    /// File tab so Backstage is unreachable, document windows and the
+    /// update UI are not drawn, slide shows never start (shows belong
+    /// to the host), and links the guest queues are dropped instead of
+    /// opened. Saves leave through `Services::host_save` as PPTX bytes
+    /// (see `save_to_host`). The host sets `embedded_full = true` and
+    /// wires `host_save` before the first frame.
+    pub fn embedded_full_ui(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if !Self::root_viewport_admitted(&ctx) {
+            log::debug!("ignoring SlideApp::embedded_full_ui for render-only viewport {:?}", ctx.viewport_id());
+            return;
+        }
+        self.ime_frame_viewport = Some(ctx.viewport_id());
+        self.ime_pending = None;
+        if !self.ui_setup(&ctx) {
+            self.requeue_injected_synthetic();
+            return;
+        }
+        let t0 = now_ms();
+        let t = theme::Tokens::get(&ctx);
+        self.note_ui_text(&ctx);
+        self.media.sync_video_textures(&ctx);
+        canvas::trackpad_twist(self, &ctx);
+        eyedropper::tick(self, &ctx);
+        self.opening_ui(&ctx);
+        // The fences, re-asserted every frame: no show (start_show is
+        // also guarded), no Backstage (the File tab that opens it is
+        // not drawn in this mode).
+        self.show = None;
+        self.backstage = None;
+        // Keyboard discipline from embedded_normal_ui: the guest reads
+        // keys only while the pointer is over the editor or a text
+        // selection is live, so the host's global shortcuts keep
+        // working everywhere else.
+        let editor_rect = ui.max_rect();
+        if ui.rect_contains_pointer(editor_rect) || self.session.active().is_some_and(|doc| doc.selection.text.is_some()) {
+            self.keyboard(&ctx);
+        }
+        ribbon::title_bar(self, ui);
+        if self.session.active().is_some() {
+            ribbon::show(self, ui);
+            status::status_bar(self, ui);
+        }
+        let now = ui.input(|i| i.time);
+        if self.tick_anim_preview(now) {
+            ctx.request_repaint();
+        }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.chrome)).show(ui, |ui| {
+            if self.session.active().is_none() {
+                return;
+            }
+            match self.ui.view {
+                ViewMode::Sorter => sorter::show(self, ui),
+                ViewMode::NotesPage => sorter::notes_page(self, ui),
+                ViewMode::Outline | ViewMode::Normal | ViewMode::Reading => {
+                    if self.ui.pane.is_some() {
+                        panes::show(self, ui);
+                    }
+                    if self.ui.view == ViewMode::Outline {
+                        sorter::outline_pane(self, ui);
+                    } else {
+                        thumbs::show(self, ui);
+                    }
+                    egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
+                        if self.ui.notes {
+                            status::notes_pane(self, ui);
+                        }
+                        canvas::show(self, ui);
+                    });
+                }
+            }
+        });
+        toast::note_missing_fonts(self);
+        toast::show(self, &ctx);
+        dialogs::show(self, &ctx);
+        menus::palette(self, &ctx);
+        // Links the guest queued (community links and the like) belong
+        // to the standalone app's shell; the host drops them.
+        self.pending_urls.clear();
+        if let Some(t) = self.pending_copy.take() {
+            ctx.copy_text(t);
+        }
         self.drain_requests();
         self.perf.frame_ms = now_ms() - t0;
         self.ui_end(&ctx);
