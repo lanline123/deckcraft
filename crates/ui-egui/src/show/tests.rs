@@ -713,7 +713,7 @@ fn zoom_stays_on_the_slide_and_the_grid_hits_a_thumbnail() {
     assert_eq!(corner.min, pos2(0.0, 0.0));
     assert!(corner.max.x <= 1.0 && corner.max.y <= 1.0);
     let full = Rect::from_min_size(Pos2::ZERO, vec2(1728.0, 1084.0));
-    let cells = see_all_cells(full, 7, 16.0 / 9.0);
+    let cells = see_all_cells(full, 7, 16.0 / 9.0, 0.0);
     assert_eq!(cells.len(), 7);
     for (i, a) in cells.iter().enumerate() {
         assert!(full.contains_rect(*a), "cell {i} leaves the window");
@@ -722,14 +722,36 @@ fn zoom_stays_on_the_slide_and_the_grid_hits_a_thumbnail() {
             assert!(overlap.width() < 1.0 || overlap.height() < 1.0, "thumbnails overlap {a:?} {b:?}");
         }
     }
-    let hit = see_all_hit(full, 7, 16.0 / 9.0, cells[3].center());
+    let hit = see_all_hit(full, 7, 16.0 / 9.0, 0.0, cells[3].center());
     assert_eq!(hit, Some(3));
-    assert_eq!(see_all_hit(full, 7, 16.0 / 9.0, pos2(2.0, 2.0)), None);
+    assert_eq!(see_all_hit(full, 7, 16.0 / 9.0, 0.0, pos2(2.0, 2.0)), None);
     let srect = Rect::from_min_size(pos2(10.0, 20.0), vec2(200.0, 100.0));
     assert_eq!(norm_on_slide(srect, unit_uv(), pos2(110.0, 70.0)), Some((0.5, 0.5)));
     let zoomed = zoom_uv(0.5, 0.5, 2.0);
     let back = norm_on_slide(srect, zoomed, pos2(110.0, 70.0)).expect("on the slide");
     assert!((back.0 - 0.5).abs() < 1e-3 && (back.1 - 0.5).abs() < 1e-3);
+}
+
+/// The All-slides grid no longer stops at a fixed number of slides: a long deck gets a cell for
+/// every slide, and the last one is reached by scrolling. The cut-off grid gave a deck this long
+/// no cells at all, so the slide could not be chosen.
+#[test]
+fn a_long_deck_reaches_its_last_slide_by_scrolling_the_grid() {
+    let full = Rect::from_min_size(Pos2::ZERO, vec2(1728.0, 1084.0));
+    let aspect = 16.0 / 9.0;
+    let n = 300;
+    let cells = see_all_cells(full, n, aspect, 0.0);
+    assert_eq!(cells.len(), n, "every slide of the deck has a cell");
+    let max = grid_scroll_max(full, n, aspect);
+    assert!(max > 0.0, "a deck this long scrolls instead of shrinking its cells");
+    // The last slide starts below the window and comes into it at the end of the scroll.
+    assert!(!grid_body(full).contains(cells[n - 1].center()));
+    let end = see_all_cells(full, n, aspect, max);
+    let last = end[n - 1];
+    assert!(grid_body(full).intersect(last).height() > 1.0, "the last slide is on screen at the end");
+    assert_eq!(see_all_hit(full, n, aspect, max, last.center()), Some(n - 1));
+    // The heading is not part of the grid: a click on it chooses nothing, however far it is scrolled.
+    assert_eq!(see_all_hit(full, n, aspect, 0.0, pos2(full.center().x, full.min.y + 10.0)), None);
 }
 
 fn near(a: f32, b: f32) -> bool {

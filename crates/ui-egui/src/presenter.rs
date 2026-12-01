@@ -307,8 +307,8 @@ impl View {
         }
         ui.heading("All slides");
         ui.label("Choose a slide to show it, or press G to return.");
-        if snapshot.total > crate::show::GRID_CAP {
-            ui.label(format!("First {} slides", crate::show::GRID_CAP));
+        if snapshot.total > crate::show::REMOTE_GRID_CAP {
+            ui.label(format!("First {} slides", crate::show::REMOTE_GRID_CAP));
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {

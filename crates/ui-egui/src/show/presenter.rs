@@ -1,7 +1,8 @@
 use super::keys::keyboard;
 use super::render::{fit, next_rect};
-use super::zoom::{Zoom, grid_indices, paint_grid, see_all_hit, slide_aspect, toggle_blank, zoom_frame};
+use super::zoom::{Zoom, paint_grid, scroll_grid, see_all_hit, slide_aspect, toggle_blank, zoom_frame};
 use super::{Align2, Color32, CornerRadius, Presentation, Rect, RenderOpts, Sense, Show, Stroke, Ui, pos2, theme, vec2};
+use crate::i18n::{ctx_locale, t_ctx, translate, translate_fmt};
 
 pub(super) const NOTES_DEFAULT: f32 = 18.0;
 
@@ -146,7 +147,10 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
     let button = |ui: &mut Ui, s: &str| {
         ui.add(egui::Button::new(egui::RichText::new(s).size(15.0).color(Color32::WHITE)).fill(Color32::from_gray(60)).min_size(vec2(0.0, 30.0)))
     };
-    let mut builder = egui::ViewportBuilder::default().with_title("Presenter View — DeckCraft").with_inner_size([1100.0, 700.0]);
+    // The window names the feature, in the host's interface language, rather than the
+    // application that happens to be providing it.
+    let locale = ctx_locale(ctx);
+    let mut builder = egui::ViewportBuilder::default().with_title(translate(locale, "Presenter View")).with_inner_size([1100.0, 700.0]);
     if let Some(pos) = show.presenter_pos {
         // The host arranged the displays for this show: open the window at the point
         // it chose instead of wherever the platform would have put it. The builder
@@ -162,8 +166,16 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                 *keep = false;
             }
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+            let tr = |en: &'static str| translate(locale, en);
+            let tf = |en: &str, args: &[&str]| translate_fmt(locale, en, args);
             let elapsed = show.timer.elapsed(now);
             let paused = show.timer.paused();
+            let slide_label = tf("Slide {} of {}", &[(cur + 1).to_string().as_str(), doc.slides.len().to_string().as_str()]);
+            // How far into this slide's animation sequence the show is, so the speaker can tell a
+            // click that plays the next animation from one that turns the page.
+            let steps = show.timeline(doc).steps();
+            let played = show.state.step.min(steps);
+            let anim_label = (steps > 0).then(|| tf("Animations {} of {}", &[played.to_string().as_str(), steps.to_string().as_str()]));
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_gray(24)).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(format_elapsed(elapsed)).size(22.0).color(if paused {
@@ -174,39 +186,50 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                     ui.add_space(12.0);
                     ui.label(egui::RichText::new(clock.clone()).size(16.0).color(Color32::from_gray(200)));
                     ui.add_space(20.0);
-                    ui.label(egui::RichText::new(format!("Slide {} of {}", cur + 1, doc.slides.len())).size(16.0).color(Color32::from_gray(200)));
+                    ui.label(egui::RichText::new(slide_label).size(16.0).color(Color32::from_gray(200)));
+                    if let Some(anim) = &anim_label {
+                        ui.add_space(14.0);
+                        // Dim once every step has played: the next click turns the page.
+                        let done = played >= steps;
+                        ui.label(egui::RichText::new(anim.clone()).size(16.0).color(if done {
+                            Color32::from_gray(140)
+                        } else {
+                            Color32::WHITE
+                        }));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if button(ui, "End Show").clicked() {
+                        if button(ui, tr("End Show")).clicked() {
                             *keep = false;
                         }
-                        if button(ui, "Next ▶").clicked() {
+                        if button(ui, tr("Next ▶")).clicked() {
                             actions.push(show.state.next(doc));
                         }
-                        if button(ui, "◀ Previous").clicked() {
+                        if button(ui, tr("◀ Previous")).clicked() {
                             actions.push(show.state.prev(doc));
                         }
                     });
                 });
                 ui.horizontal(|ui| {
-                    if button(ui, if paused { "Resume" } else { "Pause" })
-                        .on_hover_text("Pause stops the timer only; the show keeps playing. To hold auto-advance, open All slides.")
+                    if button(ui, if paused { tr("Resume") } else { tr("Pause") })
+                        .on_hover_text(tr("Pause stops the timer only; the show keeps playing. To hold auto-advance, open All slides."))
                         .clicked()
                     {
                         show.timer.toggle(now);
                     }
-                    if button(ui, "Reset").clicked() {
+                    if button(ui, tr("Reset")).clicked() {
                         show.timer.reset(now);
                     }
-                    if button(ui, if show.blank == Some(Color32::BLACK) { "Black on" } else { "Black" }).clicked() {
+                    if button(ui, if show.blank == Some(Color32::BLACK) { tr("Black on") } else { tr("Black") }).clicked() {
                         toggle_blank(show, Color32::BLACK);
                     }
-                    if button(ui, if show.blank == Some(Color32::WHITE) { "White on" } else { "White" }).clicked() {
+                    if button(ui, if show.blank == Some(Color32::WHITE) { tr("White on") } else { tr("White") }).clicked() {
                         toggle_blank(show, Color32::WHITE);
                     }
-                    if button(ui, if show.presenter_grid { "All slides on" } else { "All slides" }).clicked() {
+                    if button(ui, if show.presenter_grid { tr("All slides on") } else { tr("All slides") }).clicked() {
                         show.presenter_grid = !show.presenter_grid;
+                        show.grid_scroll = 0.0;
                     }
-                    if button(ui, show.zoom_label()).clicked() {
+                    if button(ui, tr(show.zoom_label())).clicked() {
                         show.zoom_key();
                     }
                 });
@@ -214,14 +237,16 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                 let avail = ui.available_rect_before_wrap();
                 if show.presenter_grid {
                     // The grid fills this window; the audience keeps seeing the current slide.
+                    // Scrolled before it is hit-tested, so a click lands on the cell drawn there.
+                    scroll_grid(ui.ctx(), show, avail, doc.slides.len(), slide_aspect(doc));
                     paint_grid(ui.painter(), ui.ctx(), show, doc, avail);
                     let hit = ui.interact(avail, ui.scope_id().with("presenter_grid"), Sense::click());
                     if hit.clicked()
                         && let Some(p) = hit.interact_pointer_pos()
-                        && let Some(n) = see_all_hit(avail, grid_indices(doc.slides.len()).len(), slide_aspect(doc), p)
-                        && let Some(&i) = grid_indices(doc.slides.len()).get(n)
+                        && let Some(i) = see_all_hit(avail, doc.slides.len(), slide_aspect(doc), show.grid_scroll, p)
                     {
                         show.presenter_grid = false;
+                        show.grid_scroll = 0.0;
                         show.blank = None;
                         show.zoom = None;
                         show.zoom_arm = false;
@@ -256,7 +281,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                     ui.painter().rect_filled(cr, CornerRadius::ZERO, c);
                 }
                 let nr = next_rect(right, doc);
-                ui.painter().text(right.min, Align2::LEFT_TOP, "Next", theme::font(13.0), Color32::from_gray(170));
+                ui.painter().text(right.min, Align2::LEFT_TOP, tr("Next"), theme::font(13.0), Color32::from_gray(170));
                 match &next_tex {
                     Some(t) => {
                         ui.painter().image(t.id(), nr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
@@ -265,14 +290,14 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                         ui.painter().rect_filled(nr, CornerRadius::ZERO, Color32::from_gray(40));
                         // A next slide whose preview is still on its way is not the end.
                         if next.is_none() {
-                            ui.painter().text(nr.center(), Align2::CENTER_CENTER, "End of slide show", theme::font(13.0), Color32::from_gray(170));
+                            ui.painter().text(nr.center(), Align2::CENTER_CENTER, tr("End of slide show"), theme::font(13.0), Color32::from_gray(170));
                         }
                     }
                 }
                 let notes_head = Rect::from_min_size(pos2(right.min.x, nr.max.y + 12.0), vec2(right.width(), 28.0));
                 let mut head = ui.new_child(egui::UiBuilder::new().max_rect(notes_head));
                 head.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Notes").size(13.0).color(Color32::from_gray(170)));
+                    ui.label(egui::RichText::new(tr("Notes")).size(13.0).color(Color32::from_gray(170)));
                     if ui.button("A-").clicked() {
                         show.nudge_notes(-NOTES_STEP);
                     }
@@ -292,7 +317,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
                 // draw_pen_and_hints in ui.rs, anchored to this window's
                 // content area instead of the full slide).
                 if !show.goto.is_empty() {
-                    let label = format!("Go to slide {}", show.goto);
+                    let label = tf("Go to slide {}", &[show.goto.as_str()]);
                     let w = (28.0 + label.len() as f32 * 10.0).clamp(160.0, avail.width() - 32.0);
                     let r = Rect::from_min_size(pos2(avail.min.x + 16.0, avail.max.y - 96.0), vec2(w, 36.0));
                     ui.painter().rect_filled(r, CornerRadius::same(6), Color32::from_black_alpha(190));
@@ -318,7 +343,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
 pub(super) fn presenter_notes(ui: &mut Ui, notes: &deckcraft_model::text::TextBody, px: f32) -> egui::Response {
     let color = Color32::from_gray(230);
     if notes.text().is_empty() {
-        ui.label(egui::RichText::new("No notes.").size(px).color(color))
+        ui.label(egui::RichText::new(t_ctx(ui.ctx(), "No notes.")).size(px).color(color))
     } else {
         crate::notes::view(ui, notes, &crate::notes::Look { size: px, color: Some(color) })
     }

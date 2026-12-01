@@ -5,8 +5,8 @@ use super::media::{
 use super::presenter::{PresenterTimer, format_elapsed, presenter_window};
 use super::render::{below_playing_video, fit, part_textures, quad_mesh, render_frame, render_overlay, render_threads, start_prefetch};
 use super::zoom::{
-    Zoom, grid_indices, norm_on_slide, paint_grid, see_all_hit, slide_aspect, slide_box, slide_to_screen, toggle_blank, tool_bar_rect, unit_uv,
-    wheel_zoom_lines,
+    REMOTE_GRID_CAP, Zoom, norm_on_slide, paint_grid, scroll_grid, see_all_hit, slide_aspect, slide_box, slide_to_screen, toggle_blank,
+    tool_bar_rect, unit_uv, wheel_zoom_lines,
 };
 use super::{
     Align2, BackKey, Click, Color32, CornerRadius, Key, Layer, LinkJump, Pos2, Rect, RenderOpts, Sense, ShapeId, ShapeState, Show, ShowAction,
@@ -158,9 +158,9 @@ pub fn ui(app: &mut SlideApp, ui: &mut Ui) {
             }
             if !show.presenter_grid {
                 show.remote_grid.clear();
-            } else if show.remote_grid.len() < grid_indices(doc.slides.len()).len() {
+            } else if show.remote_grid.len() < doc.slides.len().min(REMOTE_GRID_CAP) {
                 // A few thumbnails per update keep the audience window responsive on the web.
-                for i in grid_indices(doc.slides.len()).into_iter().skip(show.remote_grid.len()).take(4) {
+                for i in (0..doc.slides.len().min(REMOTE_GRID_CAP)).skip(show.remote_grid.len()).take(4) {
                     // At most 96 px on the long side: 48 thumbnails stay well under the popup's message limit.
                     let (w, h) = (doc.slide_size.width.max(1.0), doc.slide_size.height.max(1.0));
                     let scale = REMOTE_THUMB / w.max(h);
@@ -229,6 +229,10 @@ fn begin_show(ctx: &egui::Context, show: &mut Show, doc: &Presentation, now: f64
 
 fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: &mut Out) -> bool {
     let Fr { ctx, doc, doc_uid, now, full, srect, clicked, secondary, pointer } = *f;
+    if show.grid {
+        // Scrolled before the hit test, so the cell a click lands on is the cell this frame draws.
+        scroll_grid(ctx, show, full, doc.slides.len(), slide_aspect(doc));
+    }
     let on_slide = !show.grid
         && !show.pen
         && !show.laser
@@ -259,10 +263,10 @@ fn handle_clicks(app: &mut SlideApp, ui: &mut Ui, show: &mut Show, f: &Fr, out: 
     } else if show.grid && clicked {
         let aspect = slide_aspect(doc);
         if let Some(p) = pointer
-            && let Some(n) = see_all_hit(full, grid_indices(doc.slides.len()).len(), aspect, p)
-            && let Some(&i) = grid_indices(doc.slides.len()).get(n)
+            && let Some(i) = see_all_hit(full, doc.slides.len(), aspect, show.grid_scroll, p)
         {
             show.grid = false;
+            show.grid_scroll = 0.0;
             show.blank = None;
             show.zoom = None;
             show.zoom_arm = false;
@@ -313,8 +317,10 @@ fn handle_wheel_and_swipe(show: &mut Show, f: &Fr, out: &mut Out) {
         show.wheel_zoom(srect, p, lines);
     }
     // A trackpad swipe (and the mouse wheel) turns the page. The pen is drawing, so a flick
-    // there stays on the slide. Pinch zoom is not a show gesture.
+    // there stays on the slide. An open grid scrolls with the wheel instead of paging, so a long
+    // deck is reachable. Pinch zoom is not a show gesture.
     if !show.pen
+        && !show.grid
         && let Some(next) = crate::canvas::page_flick(ctx.input(|i| i.smooth_scroll_delta))
         && now - show.last_swipe > 0.35
     {

@@ -32,12 +32,13 @@ pub(super) fn handle_keys(
     let mut actions = vec![];
     for (k, m) in keys {
         let handled = if grid_open(show, presenter) && !matches!(k, egui::Key::Escape | egui::Key::Minus) {
-            // See All Slides takes no other keys until a slide is chosen.
+            // See All Slides takes no other keys until a slide is chosen, but Page Up/Down and
+            // Home/End scroll its grid, so a long deck is reachable without a wheel.
             if k == egui::Key::G && plain(m) {
                 close_grid(show, presenter);
                 true
             } else {
-                false
+                grid_scroll_key(show, k)
             }
         } else {
             navigation_key(show, doc, k, m, presenter, &mut keep, &mut actions) || tool_key(show, k, m, now, presenter)
@@ -64,11 +65,27 @@ fn grid_open(show: &Show, presenter: bool) -> bool {
 
 /// Closes the grid that G opens in this viewport.
 fn close_grid(show: &mut Show, presenter: bool) {
+    show.grid_scroll = 0.0;
     if presenter && show.presenter_grid {
         show.presenter_grid = false;
     } else {
         show.grid = false;
     }
+}
+
+/// Page Up/Down and Home/End scroll the open grid. The grid clamps the offset to its own
+/// content, so an overshoot here is corrected on the frame that draws it. False when `k` isn't
+/// one of them.
+fn grid_scroll_key(show: &mut Show, k: egui::Key) -> bool {
+    let page = 480.0;
+    match k {
+        egui::Key::PageDown => show.grid_scroll += page,
+        egui::Key::PageUp => show.grid_scroll = (show.grid_scroll - page).max(0.0),
+        egui::Key::Home => show.grid_scroll = 0.0,
+        egui::Key::End => show.grid_scroll = f32::MAX,
+        _ => return false,
+    }
+    true
 }
 
 /// Keys that move through the show or end it. False when `k` isn't one of them.

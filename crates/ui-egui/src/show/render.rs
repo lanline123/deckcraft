@@ -1,4 +1,3 @@
-use super::zoom::GRID_CAP;
 use super::{
     BackKey, Color32, Key, Layer, Mesh, Prefetch, Presentation, Rect, RenderOpts, ShapeId, Show, ShowState, StepStamp, TextureHandle, Timeline,
     TriggerPlay, pos2, state_for, vec2,
@@ -208,10 +207,10 @@ fn thumb_size(width: f64, height: f64) -> (f64, f64, f64) {
     (scale, (sw * scale).round().max(1.0), (sh * scale).round().max(1.0))
 }
 
+/// Render and cache slide `i`'s grid thumbnail. There is no cap on how many thumbs a grid may
+/// hold: the grid scrolls, and `paint_grid` drops the ones scrolled out of sight after each
+/// frame, so the cache follows the scroll instead of growing with the deck.
 pub(super) fn render_thumb(ctx: &egui::Context, show: &mut Show, doc: &Presentation, i: usize) -> Option<TextureHandle> {
-    if show.thumbs.len() >= GRID_CAP {
-        return None;
-    }
     // 320 wide, unless the slide is so tall that this would pass the height limit: fit that box.
     let (scale, w, h) = thumb_size(doc.slide_size.width, doc.slide_size.height);
     let img = deckcraft_render::render_slide(doc, i, &RenderOpts { scale, size: Some((w as u32, h as u32)), ..Default::default() });

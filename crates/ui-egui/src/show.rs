@@ -18,7 +18,7 @@ mod presenter;
 mod render;
 mod ui;
 mod zoom;
-pub(crate) use zoom::GRID_CAP;
+pub(crate) use zoom::REMOTE_GRID_CAP;
 
 #[cfg(test)]
 use media::{on_screen, pointer_on_media_bar, shown_slide_rect, slide_media_bars};
@@ -33,7 +33,7 @@ use ui::transition_layers;
 pub use ui::ui;
 use zoom::Zoom;
 #[cfg(test)]
-use zoom::{GOTO_DIGITS, norm_on_slide, see_all_cells, see_all_hit, toggle_blank, unit_uv, wheel_zoom_lines, zoom_uv};
+use zoom::{GOTO_DIGITS, grid_body, grid_scroll_max, norm_on_slide, see_all_cells, see_all_hit, toggle_blank, unit_uv, wheel_zoom_lines, zoom_uv};
 
 pub struct Show {
     /// Monotonic identity of this show instance. Starting a show again (even at the same slide
@@ -84,6 +84,10 @@ pub struct Show {
     pub grid: bool,
     /// The Presenter View's own See All Slides: the grid replaces the slide and notes in that window only; the audience keeps the slide.
     pub presenter_grid: bool,
+    /// How far the open All-slides grid is scrolled, in points. The grid lays out every slide of
+    /// the deck and scrolls past the window's bottom edge instead of shrinking the thumbnails, so
+    /// a long deck stays readable and no slide is out of reach.
+    grid_scroll: f32,
     /// The next click on the slide zooms in there.
     pub zoom_arm: bool,
     zoom: Option<Zoom>,
@@ -253,6 +257,7 @@ impl Show {
             blank: None,
             grid: false,
             presenter_grid: false,
+            grid_scroll: 0.0,
             zoom_arm: false,
             zoom: None,
             thumbs: vec![],
