@@ -28,7 +28,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Open",
             [],
             None,
-            "{path, token?} (a presentation the host read in the background and staged with Session::stage_loaded; without one, reads path like file.open)",
+            "{path, token?, memoryOnly?} (a presentation the host read in the background and staged with Session::stage_loaded; without one, reads path like file.open; memoryOnly keeps the document unbound from its path even when native and undamaged)",
             always,
             adopt
         ),
@@ -280,10 +280,12 @@ pub fn loaded_file(path: &str, bytes: &[u8]) -> Result<LoadedFile> {
 
 /// Add a loaded presentation as the active document: the shared end of `file.open` and
 /// `file.adopt`. A damaged file opens as an untitled repaired copy, so Save can't overwrite the
-/// original with the empty media.
-fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
+/// original with the empty media. `memory_only` (the `file.adopt` parameter) forces the unbound
+/// form a `file.openBytes` load always takes — the document keeps no path even when it is native
+/// and undamaged — for hosts whose bytes are a managed copy that must never be written back.
+fn adopt_loaded(s: &mut Session, f: LoadedFile, memory_only: bool) -> Result<Value> {
     let LoadedFile { path, doc, native, damaged } = f;
-    let keep_path = native && damaged.is_empty();
+    let keep_path = !memory_only && native && damaged.is_empty();
     let i = add_opened(s, &path, keep_path.then(|| path.clone()), doc);
     report_damage(s, &damaged)?;
     let st = s.doc()?;
@@ -296,19 +298,20 @@ fn adopt_loaded(s: &mut Session, f: LoadedFile) -> Result<Value> {
 #[cfg(not(target_arch = "wasm32"))]
 fn open(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.open", "missing `path`"))?;
-    adopt_loaded(s, read_presentation_file(path)?)
+    adopt_loaded(s, read_presentation_file(path)?, false)
 }
 
-/// `file.adopt {path, token?}`: add the presentation a host read in the background and staged
+/// `file.adopt {path, token?, memoryOnly?}`: add the presentation a host read in the background and staged
 /// with [`Session::stage_loaded`]. Without that staged file (a replayed journal, a stale token)
 /// it reads `path` like `file.open`, so the journal entry stays replayable.
 fn adopt(s: &mut Session, p: &Value) -> Result<Value> {
     let path = str_param(p, "path").ok_or_else(|| bad("file.adopt", "missing `path`"))?;
+    let memory_only = p.get("memoryOnly").and_then(Value::as_bool).unwrap_or(false);
     let staged = p.get("token").and_then(Value::as_u64).and_then(|t| s.take_loaded(t)).filter(|f| f.path == path);
     match staged {
-        Some(f) => adopt_loaded(s, f),
+        Some(f) => adopt_loaded(s, f, memory_only),
         #[cfg(not(target_arch = "wasm32"))]
-        None => adopt_loaded(s, read_presentation_file(path)?),
+        None => adopt_loaded(s, read_presentation_file(path)?, memory_only),
         #[cfg(target_arch = "wasm32")]
         None => Err(bad("file.adopt", format!("{path} was not loaded"))),
     }
