@@ -75,6 +75,34 @@ pub use panels::thumbs;
 pub use ribbon::qat;
 pub use i18n::UiLocale;
 pub use services::{DownloadFn, HostSaveFn, Inbox, InboxEvent, InboxFile, OpenAsyncFn, PickFn, ReadFn, Services, WriteFn};
+
+/// Host-installed stage trace (qimu #106 editor black box,
+/// 2026-12-04): the standalone app never installs a hook, and
+/// every [`trace`] call is then a single `OnceLock` read. A
+/// host embedding the editor (qimu's client) installs one
+/// function pointer at startup; the guest calls it at the
+/// stage boundaries of its frame composition (`logic`,
+/// `ui_setup`'s font/theme install, ribbon, thumbnails,
+/// canvas, notes) so a crash inside the first embedded frames
+/// leaves the last completed stage in the host's log.
+/// Markers only — the hook's output must never feed back
+/// into guest behavior.
+pub type TraceHook = fn(&str);
+
+static TRACE_HOOK: std::sync::OnceLock<TraceHook> = std::sync::OnceLock::new();
+
+/// Install the host's trace hook (the first installer wins;
+/// later calls are ignored).
+pub fn set_trace_hook(hook: TraceHook) {
+    let _ = TRACE_HOOK.set(hook);
+}
+
+/// Emit one stage marker to the installed hook, if any.
+pub(crate) fn trace(msg: &str) {
+    if let Some(hook) = TRACE_HOOK.get() {
+        hook(msg);
+    }
+}
 use state::{FilePlace, FilePurpose, ImeDescriptorKey, ImeDestination, ImeTerminalStamp};
 pub use state::{RECENT_MAX, UiState, ViewMode, ZOOM_RANGE};
 

@@ -4,24 +4,31 @@ impl SlideApp {
     /// Style, fonts and zoom setup. Runs in a real UI pass, not from `run_logic`, because
     /// `set_fonts`/`set_visuals` only take effect for the pass that lays out the UI.
     pub(super) fn ui_setup(&mut self, ctx: &egui::Context) -> bool {
+        crate::trace("editor.ui_setup begin");
         let scale = self.ui.ui_scale.clamp(0.5, 3.0);
         if (ctx.zoom_factor() - scale).abs() > 1e-3 {
             ctx.set_zoom_factor(scale);
         }
         if !self.styled {
+            crate::trace("editor.fonts install begin");
             theme::install_fonts_with(ctx, &self.ui_fonts.faces);
+            crate::trace("editor.fonts install end");
             self.styled = true;
             self.restyle = true;
             // Font definitions take effect at the next pass boundary. Do not paint a language
             // or symbol with the old font set while the new set is still pending.
             ctx.request_discard("install interface fonts before layout");
+            crate::trace("editor.ui_setup end");
             return false;
         }
         if self.restyle {
+            crate::trace("editor.theme apply begin");
             theme::apply(ctx, &theme::Tokens::for_brightness(self.ui.brightness));
+            crate::trace("editor.theme apply end");
             self.restyle = false;
         }
         self.fonts_ready = true;
+        crate::trace("editor.ui_setup end");
         true
     }
 

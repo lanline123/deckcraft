@@ -239,6 +239,7 @@ impl SlideApp {
             log::debug!("ignoring SlideApp::logic for render-only viewport {:?}", ctx.viewport_id());
             return;
         }
+        crate::trace("editor.logic begin");
         self.tick_hidden_show(ctx, web_time::Instant::now());
         // `raw_input_hook` runs before `App::logic`. In a full pass egui has already built
         // `PointerState` and `keys_down` from every injected event, so retracting the events after
@@ -392,11 +393,13 @@ impl SlideApp {
         if ui.rect_contains_pointer(editor_rect) || self.session.active().is_some_and(|doc| doc.selection.text.is_some()) {
             self.keyboard(&ctx);
         }
+        crate::trace("editor.ribbon begin");
         ribbon::title_bar(self, ui);
         if self.session.active().is_some() {
             ribbon::show(self, ui);
             status::status_bar(self, ui);
         }
+        crate::trace("editor.ribbon end");
         let now = ui.input(|i| i.time);
         if self.tick_anim_preview(now) {
             ctx.request_repaint();
@@ -415,13 +418,19 @@ impl SlideApp {
                     if self.ui.view == ViewMode::Outline {
                         sorter::outline_pane(self, ui);
                     } else {
+                        crate::trace("editor.thumbs begin");
                         thumbs::show(self, ui);
+                        crate::trace("editor.thumbs end");
                     }
                     egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t.canvas)).show(ui, |ui| {
                         if self.ui.notes {
+                            crate::trace("editor.notes begin");
                             status::notes_pane(self, ui);
+                            crate::trace("editor.notes end");
                         }
+                        crate::trace("editor.canvas begin");
                         canvas::show(self, ui);
+                        crate::trace("editor.canvas end");
                     });
                 }
             }
