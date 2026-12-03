@@ -7,7 +7,8 @@ use std::sync::Arc;
 use deckcraft_engine::{MediaStatus, Session};
 use deckcraft_geom::Xfrm;
 use deckcraft_media::{AudioOut, ClipParams, Frame, PlayState, Player, VideoFeed, VoiceSpec, VoiceStatus};
-use deckcraft_model::{MediaClip, Presentation, Shape, ShapeId, ShapeKind};
+use deckcraft_model::style::{PictureAdjust, PictureMode};
+use deckcraft_model::{Geom, MediaClip, Presentation, Shape, ShapeId, ShapeKind};
 use egui::{Align2, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, TextureHandle, Ui, pos2, vec2};
 
 use crate::icons::{self, Icon};
@@ -26,6 +27,14 @@ pub enum Owner {
 struct Video {
     feed: Option<VideoFeed>,
     frame: Option<Arc<Frame>>,
+    tex: Option<TextureHandle>,
+}
+
+/// One editor-overlay GIF's uploaded frame: replaced only when the frame (or the grayscale
+/// setting) changes, never per repaint.
+struct GifTex {
+    frame: usize,
+    gray: bool,
     tex: Option<TextureHandle>,
 }
 
@@ -55,9 +64,13 @@ pub struct MediaHost {
     durations: HashMap<usize, Probed>,
     /// Animated GIF clocks for `doc`: when each started and, while paused, the time it holds.
     gifs: HashMap<ShapeId, (f64, Option<f64>)>,
+    /// Editor overlay textures for GIFs the slide texture no longer bakes (see
+    /// [`Gif::overlayable`]): one small texture per GIF, re-uploaded on frame changes only.
+    gif_tex: HashMap<ShapeId, GifTex>,
 }
 
 /// An animated GIF picture on a slide: its box, play time, frame and seconds to the next frame.
+#[derive(Clone)]
 pub struct Gif {
     pub id: ShapeId,
     pub rect: deckcraft_geom::Xfrm,
@@ -65,6 +78,32 @@ pub struct Gif {
     pub frame: usize,
     pub next: f64,
     pub paused: bool,
+    /// The GIF's encoded bytes and picture corrections: the overlay decodes its frames from
+    /// these, through the same cache the slide renderer uses.
+    pub media: Arc<Vec<u8>>,
+    pub adjust: PictureAdjust,
+    /// Source crop fractions (left, top, right, bottom) of the picture fill.
+    pub crop: [f64; 4],
+    /// Fill-rect insets of a stretch fill; zeroed for other modes.
+    pub fill: [f64; 4],
+    /// Whether the picture fill stretches (the only mode the overlay reproduces).
+    pub stretch: bool,
+    /// Whether the shape's own geometry is a plain rectangle (the overlay paints a
+    /// rectangle; any other outline keeps the baked path).
+    pub rect_geom: bool,
+    /// Picture opacity, 0–1.
+    pub alpha: f64,
+}
+
+impl Gif {
+    /// Whether the editor may draw this GIF as an overlay texture over the slide texture
+    /// instead of baking its frames into that texture: a stretch fill in an unrotated,
+    /// rectangular box, the case the overlay reproduces exactly. Anything else (rotation,
+    /// tiled fill, a shaped outline) keeps the baked path, so its rendering is unchanged.
+    pub fn overlayable(&self) -> bool {
+        let r = self.rect.rot.rem_euclid(360.0);
+        self.stretch && self.rect_geom && (r < 0.01 || r > 359.99)
+    }
 }
 
 /// Pictures in `shapes` and in their groups, each with its xfrm in slide space. `group` is the
@@ -106,6 +145,7 @@ impl MediaHost {
             videos: HashMap::new(),
             durations: HashMap::new(),
             gifs: HashMap::new(),
+            gif_tex: HashMap::new(),
         }
     }
 
@@ -119,6 +159,7 @@ impl MediaHost {
         if uid.is_none() || self.doc.is_some() {
             self.stop_voices();
             self.gifs.clear();
+            self.gif_tex.clear();
         }
         self.doc = uid;
     }
@@ -177,7 +218,25 @@ impl MediaHost {
             }
             let t = c.1.unwrap_or(now - c.0);
             if let Some((frame, next)) = deckcraft_render::gif_frame(&item.data, &fill.adjust, t) {
-                out.push(Gif { id: sh.id, rect, t, frame, next, paused: p });
+                let (fill_rect, stretch) = match &fill.mode {
+                    PictureMode::Stretch { fill_rect } => (*fill_rect, true),
+                    _ => ([0.0; 4], false),
+                };
+                out.push(Gif {
+                    id: sh.id,
+                    rect,
+                    t,
+                    frame,
+                    next,
+                    paused: p,
+                    media: item.data.clone(),
+                    adjust: fill.adjust.clone(),
+                    crop: fill.crop,
+                    fill: fill_rect,
+                    stretch,
+                    rect_geom: matches!(&sh.geom, Geom::Preset { name, .. } if name == "rect"),
+                    alpha: fill.alpha.unwrap_or(1.0),
+                });
             }
         }
         out
@@ -383,6 +442,34 @@ impl MediaHost {
         }
     }
 
+    /// Upload the current frame of each overlay GIF whose frame has advanced since its last
+    /// upload. Like [`MediaHost::sync_video_textures`], called only from the real UI phase.
+    /// A frame that fails to decode keeps the previous texture (and is retried next time),
+    /// so a broken GIF shows its last good frame over the base texture's frame 1.
+    pub fn sync_gif_textures(&mut self, ctx: &egui::Context, gifs: &[Gif], grayscale: bool) {
+        self.gif_tex.retain(|id, _| gifs.iter().any(|g| g.id == *id));
+        for g in gifs {
+            let due = self.gif_tex.get(&g.id).is_none_or(|e| e.tex.is_none() || e.frame != g.frame || e.gray != grayscale);
+            if !due {
+                continue;
+            }
+            let Some(img) = deckcraft_render::gif_frame_image(&g.media, &g.adjust, g.t) else { continue };
+            let ci = crate::textures::to_color_image(&img, grayscale);
+            let e = self.gif_tex.entry(g.id).or_insert(GifTex { frame: usize::MAX, gray: grayscale, tex: None });
+            match e.tex.as_mut() {
+                Some(t) => crate::textures::replace(ctx, t, ci),
+                None => e.tex = Some(crate::textures::upload(ctx, format!("gif-{}", g.id), ci)),
+            }
+            e.frame = g.frame;
+            e.gray = grayscale;
+        }
+    }
+
+    /// The uploaded overlay frame of GIF `id`, once one has decoded.
+    pub fn gif_texture(&self, id: ShapeId) -> Option<&TextureHandle> {
+        self.gif_tex.get(&id).and_then(|e| e.tex.as_ref())
+    }
+
     /// Carry out a `media.*` request from the engine for presentation `doc_uid`.
     /// `slide` is the slide the request comes from: shape ids are only unique per slide.
     pub fn request(&mut self, doc_uid: u64, doc: &Presentation, slide: usize, action: &str, (id, ms): (ShapeId, Option<u64>), owner: Owner) {
@@ -465,6 +552,35 @@ pub fn paint_frame(painter: &egui::Painter, host: &MediaHost, id: ShapeId, rect:
     painter.rect_filled(rect, CornerRadius::ZERO, Color32::BLACK);
     painter.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     true
+}
+
+/// Draw the current frame of overlay GIF `g` over its box `rect` (screen space). The slide
+/// texture underneath holds frame 1; this paints the frame the GIF's clock shows, into the
+/// same destination the slide renderer uses — the fill-rect insets first, then the crop
+/// window (the renderer's `crop_dest`, mirrored in screen space) — clipped to that window,
+/// with the shape's flips and the picture's opacity applied.
+pub fn paint_gif(painter: &egui::Painter, host: &MediaHost, g: &Gif, rect: Rect) {
+    let Some(tex) = host.gif_texture(g.id) else { return };
+    let [l, t, r, b] = g.fill;
+    let inner = Rect::from_min_max(
+        pos2(rect.min.x + l as f32 * rect.width(), rect.min.y + t as f32 * rect.height()),
+        pos2(rect.max.x - r as f32 * rect.width(), rect.max.y - b as f32 * rect.height()),
+    );
+    if inner.width() <= 0.0 || inner.height() <= 0.0 {
+        return;
+    }
+    let [cl, ct, cr, cb] = g.crop.map(|v| if v.is_finite() { v.clamp(-10.0, 0.99) } else { 0.0 });
+    let fw = inner.width() as f64 / (1.0 - cl - cr).max(1e-6);
+    let fh = inner.height() as f64 / (1.0 - ct - cb).max(1e-6);
+    let dest = Rect::from_min_max(
+        pos2((inner.min.x as f64 - cl * fw) as f32, (inner.min.y as f64 - ct * fh) as f32),
+        pos2((inner.min.x as f64 - cl * fw + fw) as f32, (inner.min.y as f64 - ct * fh + fh) as f32),
+    );
+    let (u0, u1) = if g.rect.flip_h { (1.0, 0.0) } else { (0.0, 1.0) };
+    let (v0, v1) = if g.rect.flip_v { (1.0, 0.0) } else { (0.0, 1.0) };
+    let uv = Rect::from_min_max(pos2(u0, v0), pos2(u1, v1));
+    let tint = Color32::from_white_alpha((g.alpha.clamp(0.0, 1.0) * 255.0).round() as u8);
+    painter.with_clip_rect(inner).image(tex.id(), dest, uv, tint);
 }
 
 /// Changes whenever a GIF shows another frame (part of the slide texture's cache key).

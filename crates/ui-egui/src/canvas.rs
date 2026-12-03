@@ -32,7 +32,7 @@ use ime::ime_output;
 use input::resize_cursor;
 pub(crate) use input::{page_flick, trackpad_twist};
 use input::{pointer, trackpad_scroll, wheel_slide_target};
-use media::{gif_buttons, media_bar, media_frames};
+use media::{gif_buttons, gif_frames, media_bar, media_frames};
 use overlays::overlays;
 #[cfg(test)]
 pub(crate) use overlays::text_marks;
@@ -256,8 +256,19 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     let now = ui.input(|i| i.time);
     let gifs = slide_gifs(app, now);
     crate::media::gif_repaint(ui.ctx(), &gifs);
-    let times: Vec<_> = gifs.iter().map(|g| (g.id, g.t)).collect();
     let anim = app.anim_preview_draw();
+    // GIFs the base texture stops baking: an overlayable GIF (unrotated stretch picture)
+    // rides over the slide texture as its own small texture, so its frames no longer bust
+    // the slide texture's cache key every tick — the whole-slide raster now happens only
+    // when the slide's content really changes. The rest (rotated, tiled, or any GIF while
+    // an animation preview runs, whose per-shape state only the renderer applies) keep the
+    // baked path below.
+    let (overlay, baked): (Vec<crate::media::Gif>, Vec<crate::media::Gif>) = if anim.is_none() {
+        gifs.clone().into_iter().partition(|g| g.overlayable())
+    } else {
+        (Vec::new(), gifs.clone())
+    };
+    let times: Vec<_> = baked.iter().map(|g| (g.id, g.t)).collect();
     let st = app.session.active();
     // One texture pixel in screen points, and the canvas in pixels from the slide's corner.
     let pixel = vec2(slide_rect.width() / px.0 as f32, slide_rect.height() / px.1 as f32);
@@ -268,7 +279,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
             let idx = d.selection.slide;
             let doc = d.doc.clone();
             let frame = anim.as_ref().map(|(tl, t)| (tl, *t));
-            app.textures.slide(ui.ctx(), &doc, idx, px, visible, true, crate::media::gif_key(&gifs), app.ui.grayscale, &times, typing_into, frame)
+            app.textures.slide(ui.ctx(), &doc, idx, px, visible, true, crate::media::gif_key(&baked), app.ui.grayscale, &times, typing_into, frame)
         }
         Some((Target::Master { master }, d)) => master_tex(ui.ctx(), &d.doc, master, None, px, visible, typing_into),
         Some((Target::Layout { master, layout }, d)) => master_tex(ui.ctx(), &d.doc, master, Some(layout), px, visible, typing_into),
@@ -287,6 +298,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     }
     app.perf.render_ms = app.textures.last_render_ms;
     media_frames(app, &painter, xf);
+    gif_frames(app, &painter, xf, &overlay);
     // Notes Master view: the current slide inside the slide-image placeholder, as in PowerPoint.
     let notes_preview = app.session.active().filter(|d| d.selection.target == Target::NotesMaster).and_then(|d| {
         let frame = d.doc.notes_master.as_ref()?.shapes.iter().find(|s| s.ph_type() == Some(deckcraft_model::PhType::SlideImage))?.xfrm?;

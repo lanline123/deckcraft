@@ -28,6 +28,19 @@ pub(super) fn gif_buttons(app: &mut SlideApp, ui: &mut Ui, xf: Xf, gifs: &[crate
     }
 }
 
+/// Animated GIFs the slide texture no longer bakes: upload any frame that has advanced,
+/// then paint each GIF's current frame over the base texture (which holds its frame 1),
+/// like a video frame over its poster.
+pub(super) fn gif_frames(app: &mut SlideApp, painter: &egui::Painter, xf: Xf, gifs: &[crate::media::Gif]) {
+    if gifs.is_empty() {
+        return;
+    }
+    app.media.sync_gif_textures(painter.ctx(), gifs, app.ui.grayscale);
+    for g in gifs {
+        crate::media::paint_gif(painter, &app.media, g, screen_rect(xf, &g.rect));
+    }
+}
+
 /// Video playing in the editor: its current frame over the poster.
 pub(super) fn media_frames(app: &SlideApp, painter: &egui::Painter, xf: Xf) {
     let Some(d) = app.session.active() else { return };

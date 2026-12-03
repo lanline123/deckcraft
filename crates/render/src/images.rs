@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use deckcraft_model::style::PictureAdjust;
 use vello_cpu::Pixmap;
 
+use crate::Image;
+
 const BUDGET: usize = 512 << 20;
 
 /// Largest straight-RGBA picture a decode may produce (bytes, 4 per pixel). Checked from the
@@ -468,6 +470,19 @@ fn anim(bytes: &Arc<Vec<u8>>, adj: &PictureAdjust) -> Option<Arc<Anim>> {
 /// the next frame. `None` for anything else.
 pub fn gif_frame(bytes: &Arc<Vec<u8>>, adj: &PictureAdjust, t: f64) -> Option<(usize, f64)> {
     anim(bytes, adj).map(|a| a.at(t))
+}
+
+/// The frame showing at `t` as a premultiplied picture, for a host that composites the
+/// animation itself (the editor's GIF overlay textures) instead of baking each frame into a
+/// whole-slide render. The pixels are the decoded frame the slide renderer would draw,
+/// adjustments applied. `None` for a still or undecodable GIF, exactly like [`gif_frame`].
+pub fn gif_frame_image(bytes: &Arc<Vec<u8>>, adj: &PictureAdjust, t: f64) -> Option<Image> {
+    let pm = gif_pixmap(bytes, adj, t)?;
+    let mut pixels = Vec::with_capacity(pm.width() as usize * pm.height() as usize * 4);
+    for p in pm.data() {
+        pixels.extend_from_slice(&[p.r, p.g, p.b, p.a]);
+    }
+    Some(Image { width: pm.width() as u32, height: pm.height() as u32, pixels })
 }
 
 /// The frame of an animated GIF at `t` seconds.

@@ -250,7 +250,9 @@ impl Textures {
     /// The canvas texture for slide `index`, the slide being `size` pixels, and the region it
     /// covers: the slide, grown over the pasteboard to show what reaches off the slide within
     /// `visible` (the canvas, in pixels from the slide's top-left corner). `extra` changes with the
-    /// GIF frames. `editing_text` replaces its placeholder prompt with gray empty list markers.
+    /// frames of the GIFs still baked into the render (overlay GIFs no longer contribute: they
+    /// ride over this texture as their own textures, and show frame 1 here). `editing_text`
+    /// replaces its placeholder prompt with gray empty list markers.
     #[allow(clippy::too_many_arguments)]
     pub fn slide(
         &mut self,
