@@ -27,6 +27,12 @@ impl SlideApp {
             crate::trace("editor.theme apply end");
             self.restyle = false;
         }
+        if !self.fonts_ready {
+            // qimu #106 black box: ui_setup is letting the full UI through
+            // for the first time — the re-run pass after the font-install
+            // discard, i.e. the first real render. Marker only.
+            crate::trace("editor.first_render");
+        }
         self.fonts_ready = true;
         crate::trace("editor.ui_setup end");
         true
