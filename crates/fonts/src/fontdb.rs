@@ -167,6 +167,59 @@ fn is_office_cloud_font(family: &str) -> bool {
 /// whatever the theme, `panose` or `pitchFamily` say.
 pub const MISSING_FONT_FAMILY: &str = "Calibri";
 
+/// A family name as documents write it, cleaned for lookup: surrounding space and the `@`
+/// vertical-text prefix Office puts on East Asian typefaces (`@宋体`) are not part of the name.
+pub fn clean_family(family: &str) -> &str {
+    family.trim().trim_start_matches('@').trim()
+}
+
+/// Well-known localized (mostly Chinese) family names and the English family the same font
+/// catalogs itself under. Documents written on a Chinese Office name the ea slot this way
+/// (微软雅黑, 宋体…); the font files' English name records say Microsoft YaHei / SimSun, so
+/// without this table an installed font never matches. Localized name records are also
+/// cataloged (see `file_face_names`), which covers names not listed here.
+fn localized_alias(family: &str) -> Option<&'static str> {
+    Some(match clean_family(family) {
+        "宋体" => "SimSun",
+        "新宋体" => "NSimSun",
+        "黑体" => "SimHei",
+        "楷体" | "楷体_GB2312" => "KaiTi",
+        "仿宋" | "仿宋_GB2312" => "FangSong",
+        "微软雅黑" => "Microsoft YaHei",
+        "微软雅黑 Light" => "Microsoft YaHei Light",
+        "微软正黑体" => "Microsoft JhengHei",
+        "等线" => "DengXian",
+        "等线 Light" => "DengXian Light",
+        "细明体" => "MingLiU",
+        "新细明体" => "PMingLiU",
+        "标楷体" => "DFKai-SB",
+        "隶书" => "LiSu",
+        "幼圆" => "YouYuan",
+        "华文细黑" => "STXihei",
+        "华文黑体" => "STHeiti",
+        "华文楷体" => "STKaiti",
+        "华文宋体" => "STSong",
+        "华文仿宋" => "STFangsong",
+        "华文中宋" => "STZhongsong",
+        "华文行楷" => "STXingkai",
+        "华文新魏" => "STXinwei",
+        "华文隶书" => "STLiti",
+        "华文琥珀" => "STHupo",
+        "华文彩云" => "STCaiyun",
+        "苹方" | "苹方-简" | "蘋方-繁" => "PingFang SC",
+        "冬青黑体" | "冬青黑体简体中文" => "Hiragino Sans GB",
+        "思源黑体" | "思源黑体 CN" => "Source Han Sans CN",
+        "思源宋体" | "思源宋体 CN" => "Source Han Serif CN",
+        "方正兰亭黑" => "FZLanTingHei",
+        "方正姚体" => "FZYaoTi",
+        "方正舒体" => "FZShuTi",
+        "方正粗黑宋简体" => "FZCuHeiSongS-B-GB",
+        "汉仪旗黑" => "HYQiHei",
+        "造字工房" => "MF",
+        _ => return None,
+    })
+}
+
 #[derive(Clone)]
 enum FontBytes {
     Static(&'static [u8]),
@@ -184,6 +237,9 @@ pub struct FontFace {
     /// the typographic one: "Segoe UI Semibold" / "Regular" for Segoe UI Semibold. Documents name
     /// fonts this way.
     pub legacy: Option<(String, String)>,
+    /// Every localized family name the face's `name` table carries (中文名 included), so a
+    /// document naming the font in its own language matches the installed face.
+    pub aliases: Vec<String>,
     /// usWeightClass-style weight (400 = regular).
     pub weight: f32,
     pub italic: bool,
@@ -476,6 +532,20 @@ fn name(font: &skrifa::FontRef<'_>, ids: &[StringId]) -> Option<String> {
     ids.iter().find_map(|id| font.localized_strings(*id).english_or_first().map(|s| s.to_string()).filter(|s| !s.is_empty()))
 }
 
+/// Every distinct localized string for `ids` (all languages), capped.
+fn all_names(font: &skrifa::FontRef<'_>, ids: &[StringId]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for id in ids {
+        for s in font.localized_strings(*id).take(64) {
+            let s = s.to_string();
+            if !s.is_empty() && !v.iter().any(|x| x.eq_ignore_ascii_case(&s)) {
+                v.push(s);
+            }
+        }
+    }
+    v
+}
+
 /// A face's family and style names (the default instance's style for a variable font).
 fn face_names(f: &skrifa::FontRef<'_>) -> Option<(String, String)> {
     let family = name(f, &[StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME])?;
@@ -567,9 +637,17 @@ fn file_face_names(path: &std::path::Path) -> Vec<(String, String)> {
             font.extend_from_slice(&table);
             let f = skrifa::FontRef::new(&font).ok()?;
             let (family, style) = face_names(&f)?;
-            // Cataloged under its Windows family too, so "Segoe UI Semibold" finds the file.
+            // Cataloged under its Windows family too, so "Segoe UI Semibold" finds the file,
+            // and under every localized family name, so 微软雅黑 finds Microsoft YaHei's file.
             let legacy = legacy_names(&f, &family);
-            Some(std::iter::once((family, style)).chain(legacy))
+            let mut names = vec![(family.clone(), style.clone())];
+            names.extend(legacy);
+            for alias in all_names(&f, &[StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME]) {
+                if !names.iter().any(|(n, _)| n.eq_ignore_ascii_case(&alias)) {
+                    names.push((alias, style.clone()));
+                }
+            }
+            Some(names.into_iter())
         })
         .flatten()
         .collect()
@@ -628,6 +706,14 @@ pub fn system_font_dirs() -> Vec<std::path::PathBuf> {
             // Fonts Microsoft Office downloads on demand (Aptos…), used where Office put them;
             // DeckCraft never ships or needs them.
             dirs.push(l.join("Microsoft\\FontCache\\4\\CloudFonts"));
+        }
+        // Fonts Adobe Creative Cloud activates per user, and Adobe's shared font folder:
+        // neither is in Windows\\Fonts, so a scan of the system folders alone misses them.
+        if let Some(a) = std::env::var_os("APPDATA") {
+            dirs.push(std::path::PathBuf::from(a).join("Adobe\\CoreSync\\plugins\\livetype"));
+        }
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            dirs.push(std::path::PathBuf::from(pf).join("Common Files\\Adobe\\Fonts"));
         }
     } else {
         dirs.extend(["/usr/share/fonts", "/usr/local/share/fonts"].map(Into::into));
@@ -855,6 +941,7 @@ fn make_face(bytes: FontBytes, index: u32, family: String, style: String, coords
         family,
         style,
         legacy,
+        aliases: all_names(&f, &[StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME]),
         weight,
         italic,
         upem: m.units_per_em.max(1) as f64,
@@ -1181,8 +1268,14 @@ impl FontDb {
     /// an open substitute ([`substitutes`]), then to Inter. Installed system fonts are found by name
     /// whatever ran before.
     pub fn face(&self, family: &str, style: &str) -> Arc<FontFace> {
+        let family = clean_family(family);
         if let Some(f) = self.try_family(family, style) {
             return f;
+        }
+        if let Some(alias) = localized_alias(family) {
+            if let Some(f) = self.try_family(alias, style) {
+                return f;
+            }
         }
         for sub in substitutes(family) {
             if let Some(f) = self.try_family(sub, style) {
@@ -1207,6 +1300,7 @@ impl FontDb {
     /// Monospaced families keep a monospaced substitute instead of falling back to Calibri.
     /// DeckCraft's own default family keeps [`FontDb::face`]'s fallbacks.
     pub fn document_face(&self, family: &str, style: &str) -> Arc<FontFace> {
+        let family = clean_family(family);
         if family.eq_ignore_ascii_case(FALLBACK_FAMILY) || has_metric_twin(family) || is_office_cloud_font(family) || self.has_family(family) {
             return self.face(family, style);
         }
@@ -1237,6 +1331,7 @@ impl FontDb {
 
     /// Is `family` available (loaded, or installed on the system)?
     pub fn has_family(&self, family: &str) -> bool {
+        let family = clean_family(family);
         if self.is_loaded(family) {
             return true;
         }
@@ -1244,13 +1339,16 @@ impl FontDb {
         if self.read_catalog().iter().any(|c| c.family.eq_ignore_ascii_case(family)) {
             return true;
         }
-        false
+        match localized_alias(family) {
+            Some(alias) => self.has_family(alias),
+            None => false,
+        }
     }
 
     pub(crate) fn is_loaded(&self, family: &str) -> bool {
         self.read_faces()
             .iter()
-            .any(|f| f.family.eq_ignore_ascii_case(family) || f.legacy.as_ref().is_some_and(|(lf, _)| lf.eq_ignore_ascii_case(family)))
+            .any(|f| f.family.eq_ignore_ascii_case(family) || f.legacy.as_ref().is_some_and(|(lf, _)| lf.eq_ignore_ascii_case(family)) || f.aliases.iter().any(|a| a.eq_ignore_ascii_case(family)))
     }
 
     /// A variable font's axes: (tag, name, min, default, max), empty for static fonts.
@@ -1309,7 +1407,7 @@ impl FontDb {
             return self.instance(family, style);
         }
         let faces = self.read_faces();
-        let mut cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.family.eq_ignore_ascii_case(family)).collect();
+        let mut cands: Vec<&Arc<FontFace>> = faces.iter().filter(|f| f.family.eq_ignore_ascii_case(family) || f.aliases.iter().any(|a| a.eq_ignore_ascii_case(family))).collect();
         let ns = norm(style);
         if cands.is_empty() {
             // A Windows family name ("Segoe UI Semibold", "Arial Black"): its faces, matched by
