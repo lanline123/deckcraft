@@ -46,6 +46,10 @@ pub struct Show {
     /// points), snapshotted from the host's services when the show started; `None`
     /// keeps the platform's default placement.
     pub(crate) presenter_pos: Option<Pos2>,
+    /// Snapshotted from `Services::host_owns_fullscreen` when the show
+    /// started: the host sends the root window's fullscreen commands, so
+    /// this show sends neither enter nor exit.
+    pub(crate) host_owns_fullscreen: bool,
     /// Preview from the Transitions/Animations tab: exits after the current slide.
     pub preview_only: bool,
     /// Play every step automatically (animation preview).
@@ -232,6 +236,7 @@ impl Show {
             reading,
             presenter,
             presenter_pos: None,
+            host_owns_fullscreen: false,
             preview_only: false,
             autoplay: false,
             rehearse: false,
@@ -627,6 +632,14 @@ fn state_for(tl: &Timeline, id: ShapeId, step: usize, t: f64, plays: &[TriggerPl
 /// Whether starting the show takes the whole screen. Reading view and "Browsed by an individual (window)" stay in the window.
 fn show_fills_screen(reading: bool, show_type: &str) -> bool {
     !reading && show_type != "browsed"
+}
+
+/// Whether the show itself sends a fullscreen viewport command: never
+/// when the host owns the window's fullscreen state (its enter command
+/// may still be resizing natively, and a duplicate restarts that resize),
+/// and never when the window already reads as being in the target state.
+fn show_sends_fullscreen(host_owns_fullscreen: bool, already_in_target_state: bool) -> bool {
+    !host_owns_fullscreen && !already_in_target_state
 }
 
 #[cfg(test)]

@@ -79,6 +79,15 @@ pub struct Services {
     /// answer with the target point; `None` — and hosts that never install the service —
     /// keep the platform's default placement for the window.
     pub presenter_pos: Option<Box<dyn FnMut() -> Option<egui::Pos2>>>,
+    /// The host owns the root window's fullscreen state: it sends
+    /// `ViewportCommand::Fullscreen` itself, timed to its own first-frame
+    /// presentation, so the show must send neither the enter command at
+    /// `begin_show` nor the exit command when it finishes. A second enter
+    /// command while the host's native resize is still in flight (the
+    /// viewport flag not yet updated) restarts that resize and flashes.
+    /// Hosts that never set it — including the standalone app — keep the
+    /// show sending both commands exactly as it always has.
+    pub host_owns_fullscreen: bool,
     /// The interface language for the editing surface (ribbon, panes, dialogs, menus,
     /// status bar), chosen by the host when it builds the app. Not a callback: the
     /// language is fixed for the life of the app, so a host that follows its own UI

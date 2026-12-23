@@ -44,6 +44,9 @@ impl SlideApp {
             let mut show = show::Show::new(&d.doc, from, reading, presenter);
             show.instance = self.show_instance;
             show.keep_cursor = self.ui.show_keep_cursor;
+            // Snapshotted once, like `presenter_pos`: who sends the root
+            // window's fullscreen commands is fixed for the show's life.
+            show.host_owns_fullscreen = self.services.host_owns_fullscreen;
             if presenter {
                 // The host's one chance to place the Presenter View window (see
                 // `Services::presenter_pos`): asked here, once, not per frame.

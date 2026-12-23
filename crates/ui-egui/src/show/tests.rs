@@ -1084,6 +1084,18 @@ fn browsed_by_an_individual_stays_in_a_window() {
 }
 
 #[test]
+fn a_host_that_owns_fullscreen_gets_no_duplicate_command() {
+    // The host already sent the enter command and its native resize may
+    // still be in flight: the show sends neither enter nor exit.
+    assert!(!show_sends_fullscreen(true, false));
+    assert!(!show_sends_fullscreen(true, true));
+    // A window already in the target state needs no command either.
+    assert!(!show_sends_fullscreen(false, true));
+    // The standalone show still drives its own window.
+    assert!(show_sends_fullscreen(false, false));
+}
+
+#[test]
 fn the_next_preview_fits_its_column_whatever_the_slide_shape() {
     let right = Rect::from_min_size(pos2(700.0, 100.0), vec2(400.0, 600.0));
     let mut s = deckcraft_engine::Session::with_new();

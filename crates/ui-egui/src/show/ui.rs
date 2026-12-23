@@ -10,7 +10,8 @@ use super::zoom::{
 };
 use super::{
     Align2, BackKey, Click, Color32, CornerRadius, Key, Layer, LinkJump, Pos2, Rect, RenderOpts, Sense, ShapeId, ShapeState, Show, ShowAction,
-    ShowState, SlideApp, Source, Stroke, TextureHandle, Ui, json, pos2, show_fills_screen, state_for, theme, vec2, viewport_visible,
+    ShowState, SlideApp, Source, Stroke, TextureHandle, Ui, json, pos2, show_fills_screen, show_sends_fullscreen, state_for, theme, vec2,
+    viewport_visible,
 };
 use deckcraft_anim::{StepStamp, TriggerPlay};
 use deckcraft_model::Presentation;
@@ -220,7 +221,13 @@ fn begin_show(ctx: &egui::Context, show: &mut Show, doc: &Presentation, now: f64
         show.show_start = now;
         show.timer = PresenterTimer::start(now);
         show.last_move = now;
-        if show_fills_screen(show.reading, &doc.show.show_type) && !(show.presenter && remote) {
+        if show_fills_screen(show.reading, &doc.show.show_type)
+            && !(show.presenter && remote)
+            && show_sends_fullscreen(
+                show.host_owns_fullscreen,
+                ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)),
+            )
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
         show.after_enter(doc, now);
@@ -863,7 +870,12 @@ fn finish(app: &mut SlideApp, mut show: Show, f: &Fr, keep: bool) {
             host.close();
         }
         app.media.stop_owned(crate::media::Owner::Show);
-        if !show.reading {
+        if !show.reading
+            && show_sends_fullscreen(
+                show.host_owns_fullscreen,
+                ctx.input(|i| i.viewport().fullscreen) == Some(false),
+            )
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
         }
         if show.rehearse {
