@@ -151,17 +151,45 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
     // application that happens to be providing it.
     let locale = ctx_locale(ctx);
     let mut builder = egui::ViewportBuilder::default().with_title(translate(locale, "Presenter View")).with_inner_size([1100.0, 700.0]);
-    if let Some(pos) = show.presenter_pos {
-        // The host arranged the displays for this show: open the window at the point
-        // it chose instead of wherever the platform would have put it. The builder
-        // is rebuilt identically every frame, so the position lands at creation and
-        // never fights a later drag.
-        builder = builder.with_position(pos);
+    if let Some(place) = show.presenter_pos {
+        // The host arranged the displays for this show: seed the builder with
+        // the target corner in the target display's points so the window is
+        // born near it. This alone is NOT exact across displays with
+        // different scale factors — egui-winit converts builder points back
+        // to pixels with the created window's own pixels-per-point — so the
+        // callback below corrects to the physical corner once, from inside
+        // this window, where that conversion factor is known. The builder
+        // is rebuilt identically every frame, so its position lands at
+        // creation and never fights a later drag.
+        builder = builder.with_position(place.approx_points);
     }
     ctx.show_viewport_immediate(
         egui::ViewportId::from_hash_of("deckcraft_presenter"),
         builder,
         |ui, _| {
+            // One-shot exact placement (see the builder seed above): until
+            // this window is observed on the host-chosen physical corner,
+            // ask for it in this window's own points — the integration
+            // multiplies by this window's pixels-per-point, landing on
+            // exactly the physical corner whatever display (and scale) the
+            // window was created on. Once observed there, stop asking: a
+            // later drag is the user's.
+            if let Some(place) = show.presenter_pos
+                && !show.presenter_placed
+            {
+                let outer_min = ui.input(|i| i.viewport().outer_rect).map(|r| r.min);
+                let ppp = ui.ctx().pixels_per_point();
+                match presenter_outer_position(place.physical, ppp, outer_min) {
+                    Some(target) => {
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::OuterPosition(target));
+                    }
+                    // `None` with a degenerate ppp means "cannot ask
+                    // yet", not "landed": only an observed landing
+                    // (valid ppp) ends the correction.
+                    None if ppp.is_finite() && ppp > 0.0 => show.presenter_placed = true,
+                    None => {}
+                }
+            }
             if !keyboard(ui.ctx(), show, doc, now, true) {
                 *keep = false;
             }
@@ -327,6 +355,7 @@ pub(super) fn presenter_window(ctx: &egui::Context, show: &mut Show, doc: &std::
             });
             if ui.input(|i| i.viewport().close_requested()) {
                 show.presenter = false;
+                show.presenter_placed = false;
                 // A grid left open in the closed window would hold auto-advance for the rest of the show.
                 show.presenter_grid = false;
             }
@@ -346,5 +375,71 @@ pub(super) fn presenter_notes(ui: &mut Ui, notes: &deckcraft_model::text::TextBo
         ui.label(egui::RichText::new(t_ctx(ui.ctx(), "No notes.")).size(px).color(color))
     } else {
         crate::notes::view(ui, notes, &crate::notes::Look { size: px, color: Some(color) })
+    }
+}
+
+/// The `OuterPosition` (in this window's egui points) that lands the
+/// presenter window's outer top-left on `physical` pixels, or `None`
+/// when it is already there (within rounding) and placement is done.
+///
+/// `pixels_per_point` is this window's own — the same factor the
+/// integration multiplies the command by — so the product is the
+/// physical corner exactly, on any display at any scale. An unknown
+/// current position (`outer_min` is `None`, e.g. the creation frame)
+/// still asks: asking again next frame is harmless, and the observed
+/// landing is what stops the asking.
+fn presenter_outer_position(
+    physical: egui::Pos2,
+    pixels_per_point: f32,
+    outer_min: Option<egui::Pos2>,
+) -> Option<egui::Pos2> {
+    if !pixels_per_point.is_finite() || pixels_per_point <= 0.0 {
+        return None;
+    }
+    if let Some(min) = outer_min {
+        let landed = pos2(min.x * pixels_per_point, min.y * pixels_per_point);
+        if (landed - physical).length() <= 2.0 {
+            return None;
+        }
+    }
+    Some(pos2(physical.x / pixels_per_point, physical.y / pixels_per_point))
+}
+
+#[cfg(test)]
+mod placement_tests {
+    use super::presenter_outer_position;
+    use egui::pos2;
+
+    #[test]
+    fn correction_lands_on_the_physical_corner_at_any_scale() {
+        // Screen 2 at physical x=1920, 150% scale, 40-point inset:
+        // physical corner (1980, 60). Created on a 100% primary, the
+        // window's ppp is 1.0, so the command is the physical corner
+        // itself; created on screen 2 (ppp 1.5) it is the corner in
+        // that display's points. Either way ppp * command == physical.
+        let physical = pos2(1980.0, 60.0);
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let target = presenter_outer_position(physical, ppp, Some(pos2(0.0, 0.0)))
+                .expect("not landed yet");
+            assert!((target.x * ppp - physical.x).abs() < 0.01);
+            assert!((target.y * ppp - physical.y).abs() < 0.01);
+        }
+        // Negative virtual-desktop coordinates (screen 2 left of primary).
+        let physical = pos2(-1860.0, 60.0);
+        let target = presenter_outer_position(physical, 1.5, None).expect("asks when unknown");
+        assert!((target.x * 1.5 - physical.x).abs() < 0.01);
+    }
+
+    #[test]
+    fn observed_landing_stops_the_correction() {
+        // Outer rect reported in points: physical (1980, 60) at ppp 1.5
+        // reads back as (1320, 40) points — placed, no more commands,
+        // so a user drag afterwards is never fought.
+        assert_eq!(
+            presenter_outer_position(pos2(1980.0, 60.0), 1.5, Some(pos2(1320.0, 40.0))),
+            None
+        );
+        // A degenerate ppp never produces a command.
+        assert_eq!(presenter_outer_position(pos2(1980.0, 60.0), 0.0, None), None);
     }
 }

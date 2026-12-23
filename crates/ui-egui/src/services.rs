@@ -37,6 +37,31 @@ pub enum InboxEvent {
 /// Files delivered asynchronously by the host (web file picker, dropped files).
 pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<InboxEvent>>>;
 
+/// Where a host wants the Presenter View window: its outer top-left corner.
+///
+/// `physical` is in physical pixels of the virtual desktop — the only
+/// unit that names the same point on every display. Egui screen points
+/// do not: a point value is converted back to pixels with the
+/// pixels-per-point of whichever window happens to receive it, so a
+/// points value computed for a 150%-scaled second display lands at the
+/// wrong pixel (possibly on the wrong display) when the window is
+/// created on a 100%-scaled primary. The presenter window therefore
+/// corrects itself once, inside its own viewport, where its own
+/// pixels-per-point is known: `physical / ppp` sent as an
+/// `OuterPosition` lands on exactly `physical` pixels regardless of
+/// which display the window was created on or either display's scale.
+///
+/// `approx_points` is the same corner expressed in the target
+/// display's own points. It only seeds the window builder so the
+/// window is born near its target instead of flashing on the default
+/// display for a frame; the physical correction above is what makes
+/// the landing exact.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PresenterPlacement {
+    pub physical: egui::Pos2,
+    pub approx_points: egui::Pos2,
+}
+
 /// Platform services injected by the host (desktop or web).
 #[derive(Default)]
 pub struct Services {
@@ -73,12 +98,12 @@ pub struct Services {
     pub audio_out: Option<Box<dyn deckcraft_media::AudioOut>>,
     /// How many displays are connected, when the host can tell: Presenter View needs a second.
     pub displays: Option<Box<dyn FnMut() -> Option<usize>>>,
-    /// Where the host wants the Presenter View window placed: its outer top-left in egui
-    /// screen points, asked once when a show starts. Hosts that arrange the displays
-    /// themselves (presenter console on one screen, the audience picture on another)
-    /// answer with the target point; `None` — and hosts that never install the service —
+    /// Where the host wants the Presenter View window placed, asked once when a
+    /// show starts. Hosts that arrange the displays themselves (presenter
+    /// console on one screen, the audience picture on another) answer with the
+    /// target placement; `None` — and hosts that never install the service —
     /// keep the platform's default placement for the window.
-    pub presenter_pos: Option<Box<dyn FnMut() -> Option<egui::Pos2>>>,
+    pub presenter_pos: Option<Box<dyn FnMut() -> Option<PresenterPlacement>>>,
     /// The host owns the root window's fullscreen state: it sends
     /// `ViewportCommand::Fullscreen` itself, timed to its own first-frame
     /// presentation, so the show must send neither the enter command at

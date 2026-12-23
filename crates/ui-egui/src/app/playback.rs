@@ -89,6 +89,9 @@ impl SlideApp {
             let show = self.show.as_mut().expect("show checked above");
             show.presenter = false;
             show.presenter_grid = false;
+            // The window closes with the flag; a later reopening is a new
+            // window and must be placed on its display again.
+            show.presenter_placed = false;
             return false;
         }
         let reading = self.show.as_ref().is_some_and(|s| s.reading);

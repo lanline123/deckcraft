@@ -74,7 +74,7 @@ pub use panels::selpane;
 pub use panels::thumbs;
 pub use ribbon::qat;
 pub use i18n::UiLocale;
-pub use services::{DownloadFn, HostSaveFn, Inbox, InboxEvent, InboxFile, OpenAsyncFn, PickFn, ReadFn, Services, WriteFn};
+pub use services::{DownloadFn, HostSaveFn, Inbox, InboxEvent, InboxFile, OpenAsyncFn, PickFn, PresenterPlacement, ReadFn, Services, WriteFn};
 
 /// Host-installed stage trace (qimu #106 editor black box,
 /// 2026-12-04): the standalone app never installs a hook, and

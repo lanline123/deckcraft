@@ -42,10 +42,15 @@ pub struct Show {
     pub state: ShowState,
     pub reading: bool,
     pub presenter: bool,
-    /// Host-chosen placement for the Presenter View window (outer top-left, egui screen
-    /// points), snapshotted from the host's services when the show started; `None`
-    /// keeps the platform's default placement.
-    pub(crate) presenter_pos: Option<Pos2>,
+    /// Host-chosen placement for the Presenter View window, snapshotted from
+    /// the host's services when the show started; `None` keeps the
+    /// platform's default placement.
+    pub(crate) presenter_pos: Option<crate::services::PresenterPlacement>,
+    /// The presenter window has been observed sitting on its host-chosen
+    /// physical corner, so the one-shot placement correction stops and a
+    /// later drag is never fought. Reset whenever the window closes, so a
+    /// reopened presenter window is placed again.
+    pub(crate) presenter_placed: bool,
     /// Snapshotted from `Services::host_owns_fullscreen` when the show
     /// started: the host sends the root window's fullscreen commands, so
     /// this show sends neither enter nor exit.
@@ -236,6 +241,7 @@ impl Show {
             reading,
             presenter,
             presenter_pos: None,
+            presenter_placed: false,
             host_owns_fullscreen: false,
             preview_only: false,
             autoplay: false,
