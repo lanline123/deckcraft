@@ -206,7 +206,16 @@ pub(crate) fn face_chain(ctx: &Ctx, st: &Style, slot: FontSlot, script: Option<S
     }
     if let Some(sc) = script.and_then(|t| std::str::from_utf8(&t).ok().map(String::from)) {
         let set = if st.major { &ctx.master.theme.fonts.major } else { &ctx.master.theme.fonts.minor };
-        if let Some(f) = set.script(&sc) {
+        // Office themes key script fonts by language script (Hans/Hant/Jpan), while the
+        // slot classifier reports Unicode script (Hani/Hira/Kana): try both spellings.
+        let alt = match sc.as_str() {
+            "Hani" => Some("Hans"),
+            "Hira" | "Kana" => Some("Jpan"),
+            _ => None,
+        };
+        if let Some(f) = set.script(&sc).or_else(|| alt.and_then(|a| set.script(a))).or_else(|| {
+            (sc == "Hani").then(|| set.script("Hant")).flatten()
+        }) {
             push(f);
         }
     }
