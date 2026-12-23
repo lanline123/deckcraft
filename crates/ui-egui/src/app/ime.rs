@@ -7,6 +7,13 @@ impl SlideApp {
     /// Borrow faces for interface text in scripts the interface fonts lack (#101): the open
     /// presentations' names and text, recent files, and what is typed or composed this frame.
     pub(super) fn note_ui_text(&mut self, ctx: &egui::Context) {
+        if self.services.host_show_viewport.is_some() {
+            // The host's fonts stay installed (see
+            // `Services::host_show_viewport`); noting text
+            // would install guest fallback faces into the
+            // shared context and restyle the host window.
+            return;
+        }
         let typed: String = ctx.input(|i| {
             i.events
                 .iter()
@@ -168,6 +175,14 @@ impl SlideApp {
     /// before any state changes instead of pretending to support multi-view editing.
     pub(super) fn root_viewport_admitted(ctx: &egui::Context) -> bool {
         ctx.viewport_id() == egui::ViewportId::ROOT
+    }
+
+    /// Root, plus the host's own show window when the host
+    /// presents the show in a separate viewport
+    /// (`Services::host_show_viewport`).
+    pub(super) fn show_viewport_admitted(&self, ctx: &egui::Context) -> bool {
+        Self::root_viewport_admitted(ctx)
+            || self.services.host_show_viewport == Some(ctx.viewport_id())
     }
 
     /// Report whether the current pass is a full UI pass for the IME-owning viewport rather than

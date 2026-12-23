@@ -5,6 +5,17 @@ impl SlideApp {
     /// `set_fonts`/`set_visuals` only take effect for the pass that lays out the UI.
     pub(super) fn ui_setup(&mut self, ctx: &egui::Context) -> bool {
         crate::trace("editor.ui_setup begin");
+        if self.services.host_show_viewport.is_some() {
+            // The host presents the show in its own window
+            // and its main window stays untouched: install
+            // no fonts, theme or zoom into the shared
+            // context (see `Services::host_show_viewport`).
+            self.styled = true;
+            self.restyle = false;
+            self.fonts_ready = true;
+            crate::trace("editor.ui_setup end");
+            return true;
+        }
         let scale = self.ui.ui_scale.clamp(0.5, 3.0);
         if (ctx.zoom_factor() - scale).abs() > 1e-3 {
             ctx.set_zoom_factor(scale);

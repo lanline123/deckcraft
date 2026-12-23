@@ -88,6 +88,17 @@ pub struct Services {
     /// Hosts that never set it — including the standalone app — keep the
     /// show sending both commands exactly as it always has.
     pub host_owns_fullscreen: bool,
+    /// The host presents the show in its own separate window
+    /// (this viewport) and its main window stays untouched:
+    /// `SlideApp::ui`/`logic` admit this viewport beside the
+    /// root, and the guest installs no interface fonts,
+    /// theme or zoom of its own (the shared context keeps
+    /// the host's, so the host window never restyles under
+    /// the show). The slide itself is a rendered texture;
+    /// show chrome and the presenter window read in the
+    /// host's fonts. `None` — the standalone app — keeps
+    /// the root-only admission and the guest's own setup.
+    pub host_show_viewport: Option<egui::ViewportId>,
     /// The interface language for the editing surface (ribbon, panes, dialogs, menus,
     /// status bar), chosen by the host when it builds the app. Not a callback: the
     /// language is fixed for the life of the app, so a host that follows its own UI
